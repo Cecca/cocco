@@ -21,6 +21,13 @@
         the test cases and publishing are done on the editor, which is where this
         form lands once the challenge exists.
       </p>
+      <p class="text-[13px] text-base-content/55 mt-1">
+        Preparing the whole challenge with an AI assistant?
+        <a href="{{ url_for('get_skill', name='cocco-challenge') }}" class="link">Download the challenge-writing skill</a>
+        and unzip it into its skills folder (<code>~/.claude/skills/</code> for Claude Code).
+        It writes the statement, a test generator and an evaluator as a folder you send
+        here with <code>cocco push</code> {{ help("cli", "zip-format", "Help: The challenge folder") }}.
+      </p>
     </div>
     <a href="{{ url_for('get_course', course_id=course_id) }}"
        class="btn btn-sm btn-ghost border border-base-300 font-semibold">

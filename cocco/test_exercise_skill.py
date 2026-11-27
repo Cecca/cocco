@@ -11,7 +11,9 @@ import pytest
 from cocco.exercises.compare import RULE_NAMES
 from cocco.exercises.format import FRONT_MATTER_KEYS, RESERVED, parse
 from cocco.languages import load_languages
-from cocco.web.exercise_sets import EXERCISE_SKILL_DIR, EXERCISE_SKILL_NAME
+from cocco.web.skills import EXERCISE_SKILL_NAME, skill_dir
+
+EXERCISE_SKILL_DIR = skill_dir(EXERCISE_SKILL_NAME)
 
 SKILL = (EXERCISE_SKILL_DIR / "SKILL.md").read_text()
 EXAMPLES = sorted((EXERCISE_SKILL_DIR / "examples").glob("*.md"))

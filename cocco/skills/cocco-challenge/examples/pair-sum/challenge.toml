@@ -1,0 +1,63 @@
+# Pair sum: any valid pair is accepted, so the challenge has its own evaluator.
+# tests/ is written by generate.py: run it before pushing.
+
+title = "Pair sum"
+ranking = "running_time"
+# 10 test cases worth 1 point each: only a fully correct solution passes.
+score_threshold = 10.0
+max_time_s = 2.0
+max_memory_mb = 256.0
+max_threads = 1
+evaluator = "evaluator/check.py"
+
+[[testcase]]
+input = "tests/01-sample.in"
+expected_output = "tests/01-sample.out"
+is_sample = true
+
+[[testcase]]
+input = "tests/02-sample.in"
+expected_output = "tests/02-sample.out"
+is_sample = true
+
+[[testcase]]
+input = "tests/03-small.in"
+expected_output = "tests/03-small.out"
+
+[[testcase]]
+input = "tests/04-small-none.in"
+expected_output = "tests/04-small-none.out"
+
+[[testcase]]
+input = "tests/05-two-elements.in"
+expected_output = "tests/05-two-elements.out"
+
+[[testcase]]
+input = "tests/06-all-equal.in"
+expected_output = "tests/06-all-equal.out"
+
+[[testcase]]
+input = "tests/07-extremes.in"
+expected_output = "tests/07-extremes.out"
+
+[[testcase]]
+input = "tests/08-large.in"
+expected_output = "tests/08-large.out"
+
+[[testcase]]
+input = "tests/09-large-none.in"
+expected_output = "tests/09-large-none.out"
+
+[[testcase]]
+input = "tests/10-large-last.in"
+expected_output = "tests/10-large-last.out"
+
+[[reference]]
+file = "references/solution.py"
+label = "Hash map, O(n)"
+visibility = "results"
+
+[[reference]]
+file = "references/naive.py"
+label = "Every pair, O(n²)"
+visibility = "hidden"

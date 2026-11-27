@@ -219,3 +219,6 @@ __marimo__/
 /.codegraph
 .claude/settings.local.json
 /.claude/worktrees
+
+# What running the challenge skill example's generate.py leaves behind
+cocco/skills/cocco-challenge/examples/*/tests/

@@ -29,7 +29,7 @@ paths:
 
 **The docs have their own renderer, `render_doc`**, with `attr_list` and `toc` on top of the `markdown` filter's extensions (same `codehilite` config). `attr_list` must **never** reach the shared `markdown` filter (`render_markdown` in `templating.py`): it also renders challenge statements and course descriptions, which teachers write, and would let them put arbitrary attributes (`{onclick=…}`) on elements.
 
-**The exercise format is written down only in the skill's `SKILL.md`** (held to the parser by `test_exercise_skill.py`). `exercises.md#format` links to the download (`/skills/cocco-exercises.zip`) and never repeats or renders the reference.
+**The exercise format is written down only in the skill's `SKILL.md`** (held to the parser by `test_exercise_skill.py`). `exercises.md#format` links to the download (`/skills/cocco-exercises.zip`) and never repeats or renders the reference. Likewise the **challenge-folder workflow for an AI assistant** (generator, custom evaluator) lives only in `cocco/skills/cocco-challenge/SKILL.md`, held to `transfer.py`, the evaluator contract and `languages.toml` by `test_challenge_skill.py`, which also runs its `examples/pair-sum/` generator and evaluator; the docs link to `/skills/cocco-challenge.zip`. Both zips come from `cocco/web/skills.py`, which serves only names in `SKILLS` and leaves `tests/` and `__pycache__` out.
 
 **Writing the docs.**
 - Say what a setting does **to students**, not which column it sets: "a hidden challenge disappears from the course page, but submissions and scores are kept".

@@ -173,6 +173,11 @@ replace or delete is being graded: push again when it has finished. A
 checkout that rewrites line endings (git's `autocrlf`) changes every file's
 code, so its next push replaces every reference.
 
+Other files at the top of the folder, such as a script that generates the
+test files, stay on your computer: a push doesn't send them and a pull leaves
+them alone. The [challenge-writing skill](/skills/cocco-challenge.zip) writes
+a whole folder this way, generator included.
+
 Everything is checked before anything changes. If the push is refused, for a
 missing file, a bad limit or a name used twice, the challenge stays exactly as
 it was. A push can carry up to 256 MB, counted before compression. Pushing

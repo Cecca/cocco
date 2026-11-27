@@ -28,6 +28,7 @@ from cocco.web import (
     profile,
     references,
     signin,
+    skills,
     testcases,
 )
 from cocco.web.access import (
@@ -81,6 +82,7 @@ app.include_router(home.router)
 app.include_router(admin.router)
 app.include_router(about.router)
 app.include_router(docs.router)
+app.include_router(skills.router)
 
 # Route order is load-bearing: `/courses/{course_id}/{challenge_id}` matches any
 # single segment, so every other two-segment course page (the editor, people,

@@ -109,6 +109,9 @@ print(json.dumps({"score": score, "message": message}))
 
 The [bundled evaluators](/docs/evaluators#bundled) are written the same way,
 and you can download any of them as a starting point.
+The [challenge-writing skill](/skills/cocco-challenge.zip) teaches an AI
+assistant this contract, with a worked example of an evaluator that accepts
+any correct answer by checking it against the test input.
 
 ## Bundled evaluators {#bundled}
 

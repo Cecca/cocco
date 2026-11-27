@@ -29,6 +29,17 @@ the limits each have their own **Save**, and the evaluator, the test cases and
 the visibility take effect as soon as you act on them. A card with unsaved
 changes says so, and the page warns you before you leave it.
 
+To prepare a whole challenge at once, statement, test cases, evaluator and
+reference solutions, you can write it as a folder and send it with
+[`cocco push`](/docs/cli#zip-format). The challenge-writing skill does that
+with an AI assistant:
+[Download the challenge-writing skill](/skills/cocco-challenge.zip), unzip it
+into the assistant's skills folder (`~/.claude/skills/` for Claude Code), and
+ask for the challenge you want. Besides the folder, it writes a Python script
+that generates the test inputs and computes the expected outputs by running
+your reference solution, and a custom evaluator when exact match isn't enough.
+Create the challenge here first, then push the folder onto it.
+
 Challenges are numbered in course order ("Challenge 01", "Challenge 02", …),
 and you can reorder them from the course editor. The web editor has no field
 for changing the title later. If you work on the challenge with `cocco push`,

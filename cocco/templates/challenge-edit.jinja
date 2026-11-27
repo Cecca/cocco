@@ -58,6 +58,11 @@
         Changing the evaluator does not rescore anything already submitted — use
         Regrade on the challenge page for that.
       </p>
+      <p class="text-[13px] text-base-content/55 -mt-1 mb-3">
+        Writing a checker or a test generator with an AI assistant?
+        <a href="{{ url_for('get_skill', name='cocco-challenge') }}" class="link">Download the challenge-writing skill</a>
+        and unzip it into its skills folder (<code>~/.claude/skills/</code> for Claude Code).
+      </p>
 
       <!-- Every mutation returns this whole card, so it always matches the database -->
       <div id="evaluator">
