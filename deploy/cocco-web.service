@@ -1,0 +1,37 @@
+[Unit]
+Description=cocco web app
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+PartOf=cocco.target
+
+[Service]
+Type=simple
+User=cocco
+Group=cocco
+WorkingDirectory=/var/lib/cocco
+Environment=COCCO_CONFIG=/etc/cocco/cocco.toml
+EnvironmentFile=/etc/cocco/secrets.env
+# --workers 2 needs COCCO_SECRET_KEY in secrets.env: with it unset each worker
+# makes its own key and they disagree about sessions. cocco-activate refuses to
+# deploy without it.
+ExecStart=/opt/cocco/current/venv/bin/cocco-web --host 127.0.0.1 --port 8000 --workers 2
+Restart=on-failure
+RestartSec=5
+
+# Hardening: the web app only writes to the storage root. Which directory that
+# is belongs to the site, not to this file: cocco-activate reads `[storage] root`
+# from /etc/cocco/cocco.toml and writes
+# /etc/systemd/system/cocco-web.service.d/10-storage.conf with ReadWritePaths=.
+# Upload temp files (starlette's spooled files) go to /tmp, which PrivateTmp
+# makes writable and private.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=cocco.target

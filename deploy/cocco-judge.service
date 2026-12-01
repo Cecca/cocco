@@ -1,0 +1,40 @@
+[Unit]
+Description=cocco judge
+After=network-online.target postgresql.service isolate.service nix-daemon.service
+Wants=network-online.target
+Requires=postgresql.service isolate.service
+PartOf=cocco.target
+
+[Service]
+Type=simple
+User=cocco
+Group=cocco
+WorkingDirectory=/var/lib/cocco
+Environment=COCCO_CONFIG=/etc/cocco/cocco.toml
+# nix's fetcher cache lands in $HOME/.cache/nix.
+Environment=HOME=/var/lib/cocco
+# The judge runs bare `isolate` and `nix`. systemd's default PATH has
+# /usr/local/bin (isolate) but not nix's profile.
+Environment=PATH=/usr/local/bin:/nix/var/nix/profiles/default/bin:/usr/bin:/bin
+# No EnvironmentFile=: the judge has no use for the OAuth secrets or the session
+# key, so they stay out of its environment entirely.
+ExecStart=/opt/cocco/current/venv/bin/cocco-judge
+Restart=on-failure
+RestartSec=5
+
+# SIGTERM goes to the judge alone (mixed), so it can requeue its in-flight runs:
+# `_serve` turns SIGTERM into a cancellation and `run_from_queue` puts the
+# half-graded submission back on the queue. With the default control-group,
+# isolate would get SIGTERM at the same moment, the run would end as a crash and
+# the judge would record that instead of requeueing. Whatever is left after
+# TimeoutStopSec gets SIGKILL.
+KillMode=mixed
+TimeoutStopSec=60
+
+# DELIBERATELY NOT HARDENED. Do not add NoNewPrivileges, RestrictSUIDSGID,
+# ProtectSystem=strict or the like: isolate is setuid root, and NoNewPrivileges
+# would make every `isolate --init` fail. The sandbox is isolate's job, and
+# this unit cannot add much on top of it without breaking it.
+
+[Install]
+WantedBy=cocco.target

@@ -47,7 +47,7 @@ migration message:
 build-css:
     npm run build:css
 
-# Build the deployable set into dist/: the wheel, the sdist, and requirements.txt
+# Build the deployable set into dist/: the wheel, the sdist, requirements.txt and REVISION
 #
 # `dist/` is cleared first so exactly one wheel is left in it. `requirements.txt`
 # is the locked, hashed, non-dev dependency set (without cocco itself), exported
@@ -65,4 +65,5 @@ build: build-css
     rm -rf dist
     printf 'REVISION = "%s"\nDIRTY = %s\n' "$(git rev-parse HEAD)" "$(test -n "$(git status --porcelain)" && echo True || echo False)" > cocco/_build_info.py
     uv build
+    git rev-parse HEAD > dist/REVISION
     uv export --frozen --no-dev --no-emit-project --format requirements-txt -o dist/requirements.txt

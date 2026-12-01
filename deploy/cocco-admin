@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run a cocco command as the `cocco` user against the site's config, e.g.
+#   cocco-admin cocco-migrate current
+#   cocco-admin cocco-migrate compress-storage
+# Installed to /usr/local/bin by cocco-activate.
+if [ "$#" -eq 0 ]; then
+    echo "usage: cocco-admin <command> [args...]   (e.g. cocco-admin cocco-migrate current)" >&2
+    exit 2
+fi
+exec sudo -u cocco env COCCO_CONFIG=/etc/cocco/cocco.toml /opt/cocco/current/venv/bin/"$@"
