@@ -67,3 +67,35 @@ build: build-css
     uv build
     git rev-parse HEAD > dist/REVISION
     uv export --frozen --no-dev --no-emit-project --format requirements-txt -o dist/requirements.txt
+
+# Refuses a dirty tree and a commit no remote branch contains: the judge builds
+# its language runtimes from `github:.../cocco/<sha>` (`{rev}`), so a sha the
+# server cannot fetch would fail `nix build` at the judge's startup. Catching it
+# here takes a second. The first deploy of a host is `just deploy <host> --install-only`.
+#
+# `dist/` (wheel, requirements.txt, REVISION) lands at the top of the upload
+# directory and `deploy/` beside it as a subdirectory, which is the layout
+# `cocco-activate` expects. The upload directory is removed once activation
+# succeeds; after a failure it stays on the host for debugging. `-t` streams the
+# activation output and the health check live.
+#
+# Build, ship and activate a release on <host> (an ssh alias)
+deploy host *flags:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    test -z "$(git status --porcelain)" || { echo "commit first: the judge builds runtimes from the pushed commit"; exit 1; }
+    git fetch --quiet origin
+    test -n "$(git branch -r --contains HEAD)" || { echo "push first: nix fetches github:Cecca/cocco/<sha>"; exit 1; }
+    just build
+    sha=$(git rev-parse HEAD)
+    dir=/tmp/cocco-release-$sha
+    rsync -a --delete dist/ deploy {{host}}:$dir/
+    ssh -t {{host}} sudo bash $dir/deploy/cocco-activate {{flags}} $dir
+    ssh {{host}} rm -rf $dir
+
+# Code only: it does not touch the database, and `cocco-activate` refuses when
+# the target's migrations are behind it (see `.claude/rules/migrations.md`).
+#
+# Flip <host> back to the previous release, or to the release <sha>, and restart
+rollback host sha="":
+    ssh -t {{host}} sudo /opt/cocco/current/deploy/cocco-activate --rollback {{sha}}
