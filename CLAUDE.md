@@ -21,6 +21,8 @@ Dependencies are managed with `uv` (Python 3.13). A `.envrc` / Nix `devShell` au
 - Ask where a database stands: `uv run cocco-migrate current` (or `heads`, `history`, `downgrade`)
 - Reset and reseed the database: set `[dev] reset_db = true`, start once, set it back
 - Configure a deployment: `cp cocco.example.toml cocco.toml` and edit it; secrets go in the environment, not the file
+- Deploy: `just deploy <host>` builds, ships, migrates and restarts (`--install-only` for a host's first deploy); `just rollback <host> [sha]` flips back (see `.claude/rules/deployment.md`)
+- On the server: `cocco-admin cocco-migrate current` (any `cocco-*` command, as the `cocco` user against `/etc/cocco/cocco.toml`)
 - Run all tests: `uv run pytest`
 - Run everything but the judge: `uv run pytest -m "not integration"` (still needs PostgreSQL; skips cleanly without one)
 - Run a single test: `uv run pytest cocco/test_judge.py::test_language_python`
@@ -51,6 +53,7 @@ Each area has a guide in `.claude/rules/`, loaded when you touch its files. Read
 - `frontend.md` — CSS build and static URLs
 - `judge.md` — execution pipeline, evaluators, isolate boxes
 - `migrations.md` — Alembic revisions and what autogenerate misses
+- `deployment.md` — `just deploy`, release layout, systemd units, rollback
 - `auth.md` — sign-in: OAuth providers, passwords, dummy auth, tokens
 - `transfer.md` — the `/api` zip format and the `cocco` CLI
 - `exercises.md` — live exercises (Python, C, …)

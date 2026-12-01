@@ -2,6 +2,7 @@
 
 ### 🚀 Features
 
+- *(deploy)* systemd units, `just deploy <host>` and `just rollback <host>`, with `{rev}` in `[judge] flake`
 - *(editor)* Reference solutions: graded like a submission, shown on the leaderboard unranked
 - *(cli)* Reference solutions travel with `cocco pull` / `push`
 

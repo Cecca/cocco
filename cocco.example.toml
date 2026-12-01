@@ -44,8 +44,9 @@
 #   cocco-migrate upgrade head        # reads this same file
 #   systemctl restart cocco-web cocco-judge
 #
-# in that order. Both processes check the database against the revisions they
-# were built with and refuse to start if it is behind, printing that command -
+# in that order (`just deploy <host>` does both for you). Both processes check
+# the database against the revisions they were built with and refuse to start
+# if it is behind, printing that command -
 # so a forgotten migration is a service that will not come up rather than one
 # serving 500s off a missing column. `cocco-migrate current` says where a
 # database stands; `upgrade head --sql` prints the DDL instead of running it,

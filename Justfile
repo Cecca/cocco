@@ -93,8 +93,8 @@ deploy host *flags:
     ssh -t {{host}} sudo bash $dir/deploy/cocco-activate {{flags}} $dir
     ssh {{host}} rm -rf $dir
 
-# Code only: it does not touch the database, and `cocco-activate` refuses when
-# the target's migrations are behind it (see `.claude/rules/migrations.md`).
+# Code only: it does not touch the database, and `cocco-activate` refuses unless
+# the database is at the target's head (see `.claude/rules/deployment.md`).
 #
 # Flip <host> back to the previous release, or to the release <sha>, and restart
 rollback host sha="":
