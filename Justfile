@@ -47,7 +47,12 @@ migration message:
 build-css:
     npm run build:css
 
-# Build the wheel and the sdist into dist/
+# Build the deployable set into dist/: the wheel, the sdist, and requirements.txt
+#
+# `dist/` is cleared first so exactly one wheel is left in it. `requirements.txt`
+# is the locked, hashed, non-dev dependency set (without cocco itself), exported
+# from uv.lock so a server can `pip install --require-hashes -r` it, then the wheel.
+# A dirty tree is not refused; the wheel records it in `DIRTY`.
 #
 # The stylesheet first, and not as a convenience: `cocco/static/styles.css` is
 # gitignored, so it exists only once tailwind has written it, and a wheel built
@@ -57,5 +62,7 @@ build-css:
 # built from, and whether the tree had uncommitted changes. `[judge] flake`'s
 # `{rev}` reads it. It is gitignored, so writing it does not make the tree dirty.
 build: build-css
+    rm -rf dist
     printf 'REVISION = "%s"\nDIRTY = %s\n' "$(git rev-parse HEAD)" "$(test -n "$(git status --porcelain)" && echo True || echo False)" > cocco/_build_info.py
     uv build
+    uv export --frozen --no-dev --no-emit-project --format requirements-txt -o dist/requirements.txt

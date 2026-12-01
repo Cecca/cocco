@@ -26,7 +26,7 @@ Dependencies are managed with `uv` (Python 3.13). A `.envrc` / Nix `devShell` au
 - Run a single test: `uv run pytest cocco/test_judge.py::test_language_python`
 - Build a language runtime on its own: `nix build .#python3` (or `.#gcc`, `.#jdk`)
 - Build the CSS: `npm install` once, then `npm run build:css` (or `npm run watch:css`)
-- Build the wheel and sdist: `just build`, which is `npm run build:css` *then* `uv build` — the order matters
+- Build the wheel, sdist and hashed `requirements.txt` into a cleared `dist/`: `just build`, which is `npm run build:css`, then `cocco/_build_info.py`, then `uv build`, then `uv export` — the order matters
 - Drive a challenge from the command line: `COCCO_URL=http://localhost:8000 uv run cocco ls` (then `pull` / `push`)
 
 **cocco is a package with four commands**: `cocco` (`cli.py`), `cocco-web` (`server.py`), `cocco-judge` (`judge.py:main`), `cocco-migrate` (`migrate.py`). Everything read at runtime lives **inside `cocco/`**, resolved from `Path(__file__).resolve().parent`, never the working directory. There is deliberately **no `alembic.ini`**.
