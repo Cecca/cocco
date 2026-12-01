@@ -34,6 +34,7 @@ from cocco.config import (
     default_gcroots,
     load_config,
     load_log_config,
+    resolve_flake_ref,
 )
 from cocco.evaluators import DEFAULT_EVALUATOR, bundled_path
 from cocco.exercises import format as exercise_format
@@ -2319,7 +2320,11 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(1)
 
     global FLAKE_REF, GCROOTS_DIR
-    FLAKE_REF = config.judge.flake
+    try:
+        FLAKE_REF = resolve_flake_ref(config.judge.flake)
+    except ConfigError as e:
+        print(f"cocco-judge: {e}", file=sys.stderr)
+        raise SystemExit(1)
     GCROOTS_DIR = config.judge.gcroots
 
     storage = Storage(config.storage.root)

@@ -52,5 +52,10 @@ build-css:
 # The stylesheet first, and not as a convenience: `cocco/static/styles.css` is
 # gitignored, so it exists only once tailwind has written it, and a wheel built
 # without it is one that installs and serves an unstyled site.
+#
+# `cocco/_build_info.py` is written between the two: the commit the wheel was
+# built from, and whether the tree had uncommitted changes. `[judge] flake`'s
+# `{rev}` reads it. It is gitignored, so writing it does not make the tree dirty.
 build: build-css
+    printf 'REVISION = "%s"\nDIRTY = %s\n' "$(git rev-parse HEAD)" "$(test -n "$(git status --porcelain)" && echo True || echo False)" > cocco/_build_info.py
     uv build

@@ -52,11 +52,12 @@ exclude = ["cocco/test_*.py", "cocco/conftest.py"]
 # `cocco/static/styles.css` is gitignored, and hatchling's file selection is
 # gitignore-aware: without this the wheel ships every template and no
 # stylesheet, which is the failure mode that looks like a working install.
-# It has to exist first - `npm run build:css` before `uv build`.
-artifacts = ["cocco/static/styles.css"]
+# It has to exist first - `npm run build:css` before `uv build`. The same goes
+# for `_build_info.py`, which `just build` writes.
+artifacts = ["cocco/static/styles.css", "cocco/_build_info.py"]
 
 [tool.hatch.build.targets.sdist]
-artifacts = ["cocco/static/styles.css"]
+artifacts = ["cocco/static/styles.css", "cocco/_build_info.py"]
 
 [tool.fastapi]
 entrypoint = "cocco.main:app"

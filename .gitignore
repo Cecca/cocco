@@ -4,6 +4,8 @@
 .logs/
 node_modules/
 cocco/static/styles.css
+# Written by `just build`: the commit a wheel was built from.
+cocco/_build_info.py
 # A deployment's own settings, and possibly a database password; see
 # cocco.example.toml. Deliberately this file alone - cocco.dev.toml is
 # committed, which it can be because no secret has a spelling in any of them.

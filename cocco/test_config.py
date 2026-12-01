@@ -21,6 +21,7 @@ from cocco.config import (
     config_path,
     load_config,
     load_log_config,
+    resolve_flake_ref,
 )
 
 SECRET_VARIABLES = (
@@ -518,3 +519,35 @@ def test_the_committed_dev_config_loads():
     assert config.database.url == DEFAULT_DATABASE_URL
     # No [log] table: development reads text.
     assert config.log.format == "text"
+
+
+# `resolve_flake_ref`: `{rev}` is the commit a wheel was built from.
+
+
+def _build_info(revision="abc123", dirty=False):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(REVISION=revision, DIRTY=dirty)
+
+
+def test_flake_without_placeholder_is_unchanged(monkeypatch):
+    monkeypatch.setattr("cocco.config._build_info", None)
+    assert resolve_flake_ref(".") == "."
+    assert resolve_flake_ref("/opt/cocco") == "/opt/cocco"
+
+
+def test_flake_placeholder_is_replaced_by_the_revision(monkeypatch):
+    monkeypatch.setattr("cocco.config._build_info", _build_info("abc123"))
+    assert resolve_flake_ref("github:Cecca/cocco/{rev}") == "github:Cecca/cocco/abc123"
+
+
+def test_flake_placeholder_without_build_info_is_an_error(monkeypatch):
+    monkeypatch.setattr("cocco.config._build_info", None)
+    with pytest.raises(ConfigError, match="just build"):
+        resolve_flake_ref("github:Cecca/cocco/{rev}")
+
+
+def test_flake_placeholder_with_a_dirty_build_is_an_error(monkeypatch):
+    monkeypatch.setattr("cocco.config._build_info", _build_info(dirty=True))
+    with pytest.raises(ConfigError, match="clean"):
+        resolve_flake_ref("github:Cecca/cocco/{rev}")

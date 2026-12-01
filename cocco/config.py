@@ -29,6 +29,14 @@ from typing import Literal
 
 from cocco.auth import is_allowed_email, normalize_administrators, normalize_domains
 
+# Written by `just build` (gitignored), so it exists only in an installed wheel;
+# a checkout or an editable install has none. Looked up through this name so a
+# test can patch it.
+try:
+    from cocco import _build_info
+except ImportError:
+    _build_info = None
+
 logger = logging.getLogger(__name__)
 
 # The institution, and the default allowlist. A domain admits its subdomains,
@@ -74,6 +82,25 @@ DEFAULT_TRUSTED_PROXIES = ("127.0.0.1", "::1")
 
 LOG_FORMATS = ("text", "json")
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+
+
+def resolve_flake_ref(flake: str) -> str:
+    """`[judge] flake` with `{rev}` replaced by the commit this wheel was built from.
+
+    A flake without the placeholder is returned as it is, so `"."` and a path
+    behave as they always did. With it, only a wheel built by `just build` from
+    a clean tree knows its revision; anything else is refused, because a
+    runtime built from the wrong commit is worse than a judge that won't start.
+    `str.replace`, not `format`: no other brace in a flake ref is interpreted."""
+    if "{rev}" not in flake:
+        return flake
+    if _build_info is None or _build_info.DIRTY:
+        raise ConfigError(
+            f"[judge] flake = {flake!r} names {{rev}}, but this install does not "
+            "know its revision: only a wheel built by `just build` from a clean "
+            "tree does. In a checkout, use flake = \".\"."
+        )
+    return flake.replace("{rev}", _build_info.REVISION)
 
 
 class ConfigError(ValueError):

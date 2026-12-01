@@ -78,10 +78,19 @@ root = "/var/lib/cocco/storage"
 # The default is ".", the flake in the working directory, which is what it was
 # implicitly before it could be written down: right for a checkout, and wrong
 # for a `cocco-judge` on PATH, which has no checkout to be started from. Give
-# it an absolute path to a checkout, or a flake reference nix accepts:
+# it a flake reference nix accepts. For a wheel install the recommended form
+# is the one with `{rev}`, which the judge replaces with the commit the wheel
+# was built from (`just build` records it), so the runtimes always come from
+# the same commit as the code and this file never changes between releases:
 #
+#   flake = "github:Cecca/cocco/{rev}"
+#
+# That refuses to start on an install that doesn't know its revision (an
+# editable install, or a wheel built from a dirty tree). In a checkout, use
+# "." or an absolute path to it:
+#
+#   flake = "."
 #   flake = "/opt/cocco"
-#   flake = "github:you/cocco"
 #
 # Whatever it names must expose the runtimes `languages.toml` asks for, so it
 # is the same repository - pinned by its own `flake.lock`, which is what makes
