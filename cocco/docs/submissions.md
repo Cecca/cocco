@@ -37,7 +37,8 @@ attempts:
 - **done**: every test case has been run, and the score is shown.
 
 The page refreshes by itself, so you don't need to reload it. Most submissions
-are done within seconds.
+are done within seconds. A **running** submission can't be deleted until it is
+done; a **queued** one can.
 
 If a submission stays **queued** for a long time, the judge is either busy or
 not running. It may be working through a long queue, for instance after your

@@ -165,6 +165,15 @@ means some of that student's submissions are still waiting for the judge, and
 "not graded yet" means none of their attempts has a score so far.
 
 Click a row to see all of that student's submissions, with their results.
+**Delete** at the end of a row, or on the submission's own page, removes that
+attempt and its results for good, after you confirm. Use it for a test upload
+or a wrong file. The student's later attempts are renumbered, their best
+attempt, the standings and the leaderboard are recomputed as if it had never
+been made, and a student who isn't enrolled and has no attempts left drops out
+of the standings. You can delete from an archived challenge, which students
+can't. An attempt the judge is running can't be deleted until it finishes.
+Students can delete their own attempts too. Blocking someone or removing them
+from the course never deletes anything.
 
 The standings always rank by score, whatever the
 [Leaderboard](/docs/challenges#leaderboard) setting is. The leaderboard is what

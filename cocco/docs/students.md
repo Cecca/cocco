@@ -62,6 +62,14 @@ Click a row to see that attempt's results test by test. See
 and [Hidden test cases](/docs/submissions#hidden-outputs) for why some tests
 show less than others.
 
+Handed in the wrong file? **Delete** at the end of a row, or on the attempt's
+own page, removes that attempt and its results after you confirm. It can't be
+undone, and later attempts are renumbered to close the gap. If it was your best
+attempt, the next best one takes its place. An attempt the judge is running
+can't be deleted until it finishes. Once the challenge is **Archived** your
+attempts are kept as they are, and **Delete** is no longer offered. Your
+teachers can delete attempts too.
+
 ## The leaderboard {#leaderboard}
 
 Next to the submit form is the challenge's leaderboard: the top 10 of the

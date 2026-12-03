@@ -5,6 +5,7 @@
 - *(deploy)* systemd units, `just deploy <host>` and `just rollback <host>`, with `{rev}` in `[judge] flake`
 - *(editor)* Reference solutions: graded like a submission, shown on the leaderboard unranked
 - *(cli)* Reference solutions travel with `cocco pull` / `push`
+- *(challenges)* Delete an attempt: students their own, staff anyone's, from the history or the submission page
 
 ## [0.1.0] - 2026-08-14
 
