@@ -41,6 +41,10 @@
         Highlighted is the attempt that counts — the highest scoring one.
       </p>
 
+      {# Outside the polled tbody, or the next poll would wipe it. Deleting an
+         attempt fills it with an <hx-partial> in its answer. #}
+      <div id="attempts-alert"></div>
+
       <div class="overflow-x-auto">
         <table class="table">
           <thead>
@@ -50,6 +54,7 @@
               <th class="w-52">Submitted</th>
               <th class="w-28 text-right">Time</th>
               <th class="w-40 text-right">Result</th>
+              <th class="w-20"></th>
             </tr>
           </thead>
           <!-- Polled like the student's own history, so a regrade is visible

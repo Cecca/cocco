@@ -1,5 +1,6 @@
 """The challenge page and everything on it: submissions, leaderboard, standings, regrading."""
 
+import logging
 import os
 from typing import Annotated
 
@@ -30,6 +31,7 @@ from cocco.repository.courses import (
     query_user_role,
 )
 from cocco.repository.lifecycle import (
+    delete_student_submission,
     query_effective_archived_at,
 )
 from cocco.repository.users import (
@@ -44,6 +46,7 @@ from cocco.web.access import (
     ChallengeViewer,
     CurrentUser,
     authorize_submission,
+    authorize_submission_delete,
 )
 from cocco.web.core import (
     EDITOR_ROLES,
@@ -57,6 +60,7 @@ from cocco.web.templating import (
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 # Fields of an outcome that are free text produced by the run rather than by the
@@ -412,6 +416,55 @@ async def get_fragment_standings(
     )
 
 
+def _staff_delete_url_for(
+    request: Request, course_id: int, challenge_id: int, student_id: int
+):
+    """What `f-submissions.jinja` calls to put a Delete button on a row of the
+    staff page: row -> the URL it posts to. Written once because the poll and
+    the delete's own answer must agree, or the buttons vanish on the first poll."""
+
+    def url_for(submission) -> str:
+        return str(
+            request.url_for(
+                "post_student_submission_delete",
+                course_id=course_id,
+                challenge_id=challenge_id,
+                student_id=student_id,
+                submission_id=submission["id"],
+            )
+        )
+
+    return url_for
+
+
+async def _student_rows(
+    request: Request,
+    db: DBDep,
+    course_id: int,
+    challenge_id: int,
+    student_id: int,
+    alert: dict | None = None,
+):
+    """The staff page's rows for one student. With `alert` (message, ok) the
+    fragment also carries it out of band, for the delete's answer; polls pass
+    none and so never touch the alert."""
+    submissions = await query_user_submissions(
+        db, user_id=student_id, challenge_id=challenge_id
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="f-submissions.jinja",
+        context={
+            "submissions": submissions or [],
+            "empty_message": "This student has not submitted anything yet.",
+            "delete_url_for": _staff_delete_url_for(
+                request, course_id, challenge_id, student_id
+            ),
+            "alert": alert,
+        },
+    )
+
+
 @router.get("/f/students/{course_id}/{challenge_id}/{student_id}")
 async def get_fragment_student_submissions(
     course_id: int,
@@ -427,16 +480,85 @@ async def get_fragment_student_submissions(
     The course is in the path because the authorization the fragment inherits
     is the course's, not the challenge's.
     """
-    submissions = await query_user_submissions(
-        db, user_id=student_id, challenge_id=challenge_id
-    )
-    return templates.TemplateResponse(
-        request=request,
-        name="f-submissions.jinja",
-        context={
-            "submissions": submissions or [],
-            "empty_message": "This student has not submitted anything yet.",
+    return await _student_rows(request, db, course_id, challenge_id, student_id)
+
+
+async def _delete_attempt(db: DBDep, user, submission) -> str | None:
+    """Delete `submission` for `user`. None on success, else the alert text.
+
+    Commits. The caller has already 404'd a missing row and checked any path
+    ids against it. Authorization is `authorize_submission_delete`'s; archiving
+    is asked here, because for a student it is an alert rather than a refusal.
+    """
+    is_staff = await authorize_submission_delete(db, user, submission)
+    if not is_staff and (
+        await query_effective_archived_at(db, submission["challenge_id"]) is not None
+    ):
+        return "This challenge is archived. Your attempts are kept as they are."
+    if not await delete_student_submission(db, submission["id"]):
+        return (
+            "A judge is running this attempt right now. Nothing was deleted — "
+            "try again in a moment."
+        )
+    # get_db hands out a plain connection with no surrounding transaction
+    await db.commit()
+    # With a hard delete this line is the only trace of the attempt.
+    logger.info(
+        "attempt %s deleted by user %s",
+        submission["id"],
+        user.id,
+        extra={
+            "actor_id": user.id,
+            "by_author": submission["user_id"] == user.id,
+            "course_id": submission["course_id"],
+            "challenge_id": submission["challenge_id"],
+            "author_id": submission["user_id"],
+            "submission_id": submission["id"],
+            "attempt": submission["attempt"],
+            "attempt_filename": submission["filename"],  # `filename` is a LogRecord attribute
+            "status": submission["status"],
+            "score": submission["score"],
         },
+    )
+    return None
+
+
+@router.post(
+    "/courses/{course_id}/{challenge_id}/students/{student_id}"
+    "/submissions/{submission_id}/delete"
+)
+async def post_student_submission_delete(
+    course_id: int,
+    challenge_id: int,
+    student_id: int,
+    submission_id: int,
+    request: Request,
+    db: DBDep,
+    user: CurrentUser,
+    role: ChallengeEditor,
+):
+    """Delete one attempt from the staff page of a student.
+
+    The row must belong to the challenge and the student in the path: the
+    editor gate vouches for the course and the challenge, nothing else, and
+    without this check staff of one course could name their own and delete
+    another's attempts. Answers with the rows, and the alert out of band.
+    """
+    submission = await query_submission(db, submission_id)
+    if (
+        submission is None
+        or submission["challenge_id"] != challenge_id
+        or submission["user_id"] != student_id
+    ):
+        raise HTTPException(status_code=404)
+    message = await _delete_attempt(db, user, submission)
+    alert = (
+        {"message": "Attempt deleted.", "ok": True}
+        if message is None
+        else {"message": message, "ok": False}
+    )
+    return await _student_rows(
+        request, db, course_id, challenge_id, student_id, alert=alert
     )
 
 

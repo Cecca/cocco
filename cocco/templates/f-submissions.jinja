@@ -3,7 +3,21 @@
 
    Rendered both by the student's own challenge page and by the staff view of
    one student, so the link out to a submission is written once here and works
-   from both. #}
+   from both.
+
+   `delete_url_for`, when given, is a callable from a row to the URL its Delete
+   button posts to; without it there is no Delete column. `alert` (message, ok)
+   is only passed by a delete's own answer: it is sent into
+   #attempts-alert, which sits outside the polled tbody, so polls never touch
+   it. It is an <hx-partial>, not an hx-swap-oob <div>: htmx parses a response
+   as a <template>, where a leading <div> switches the parser to "in body" and
+   drops every <tr> and <td> after it, while a <template> is legal among rows. #}
+{% set n_cols = 6 if delete_url_for else 5 %}
+{% if alert %}
+<hx-partial hx-target="#attempts-alert" hx-swap="innerHTML">
+  {% with ok = alert.ok, message = alert.message %}{% include "f-edit-result.jinja" %}{% endwith %}
+</hx-partial>
+{% endif %}
 {% for submission in submissions %}
 {% set href = url_for('get_submission', submission_id=submission.id) %}
 {# The whole row is clickable for convenience; the filename is a real link so
@@ -41,12 +55,24 @@
     {% endwith %}
     {% endif %}
   </td>
+  {% if delete_url_for %}
+  {# The row navigates on click; the cell must not. #}
+  <td class="text-right" onclick="event.stopPropagation()">
+    {% set running = submission.status == "running" %}
+    <form class="inline" hx-post="{{ delete_url_for(submission) }}"
+          hx-target="#submission-history" hx-swap="innerHTML"
+          hx-confirm="Delete attempt #{{ submission.attempt }} ({{ submission.filename }}) and its results? This can't be undone. Later attempts are renumbered.{% if submission.is_best %} It is the attempt that counts; the next best one will take its place.{% endif %}">
+      <button class="btn btn-xs btn-ghost text-error"
+              {% if running %}disabled title="Being judged — try again in a moment"{% endif %}>Delete</button>
+    </form>
+  </td>
+  {% endif %}
 </tr>
 {% else %}
 <tr>
   {# The staff view of a single student passes its own wording: "upload a
      solution" is advice for the author of the submissions, not for a teacher. #}
-  <td colspan="5" class="text-center text-sm text-base-content/45 py-6">
+  <td colspan="{{ n_cols }}" class="text-center text-sm text-base-content/45 py-6">
     {{ empty_message or "No attempts yet — upload a solution to get started." }}
   </td>
 </tr>

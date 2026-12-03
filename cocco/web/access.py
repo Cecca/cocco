@@ -538,3 +538,30 @@ async def authorize_submission(
     if not is_staff and submission["user_id"] != user.id:
         raise Forbidden("That submission is not yours.")
     return is_staff
+
+
+async def authorize_submission_delete(
+    db: AsyncConnection, user: schema.User, submission
+) -> bool:
+    """Let the viewer delete this submission, or raise. Returns True for staff.
+
+    `authorize_submission`'s rule, narrowed for writing. A reference is 404 for
+    everybody, staff included: the editor card owns those, and the answer is the
+    one a missing id gets. Staff may delete any attempt on their course's
+    challenges; the author may delete their own while they are on the course
+    and the challenge is visible to them. Anyone else - including an author who
+    has since left the course - is Forbidden, as for reading.
+
+    Archiving is *not* checked here: it is a 200 alert, not a refusal page, so
+    the caller asks `query_effective_archived_at` itself when this returns
+    False. The row needs `challenge_id`, `user_id` and `reference_label`.
+    """
+    if submission["reference_label"] is not None:
+        raise HTTPException(status_code=404)
+    role = await effective_challenge_role(db, user, submission["challenge_id"])
+    if role in EDITOR_ROLES:
+        return True
+    if role is None or submission["user_id"] != user.id:
+        raise Forbidden("That submission is not yours.")
+    await require_challenge_visible(db, submission["challenge_id"], role)
+    return False
