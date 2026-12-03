@@ -87,6 +87,7 @@ from cocco.repository.lifecycle import (
     delete_challenge,
     delete_course,
     delete_reference,
+    delete_student_submission,
     lock_challenge_submissions,
     lock_course_submissions,
     query_challenge_file_paths,
@@ -2620,6 +2621,81 @@ async def test_delete_reference(with_reference, app_engine):
     with engine.connect() as conn:
         ids = conn.execute(select(Submission.c.id)).scalars().all()
     assert reference_id not in ids and student_id in ids
+
+
+async def test_delete_student_submission(example_database, app_engine):
+    engine = example_database
+    challenge_id = _new_challenge(engine, None)
+    first = _graded_attempt(engine, "carol", challenge_id, [3], minutes_ago=30)
+    target = _graded_attempt(engine, "carol", challenge_id, [4], minutes_ago=20)
+    last = _graded_attempt(engine, "carol", challenge_id, [2], minutes_ago=10)
+    other = _graded_attempt(engine, "dave", challenge_id, [5], minutes_ago=5)
+    async with app_engine.connect() as conn:
+        assert await delete_student_submission(conn, target) is True
+        await conn.commit()
+    assert _n_outcomes(engine, target) == 0
+    for kept in (first, last, other):
+        assert _n_outcomes(engine, kept) == 1
+    with engine.connect() as conn:
+        ids = set(conn.execute(select(Submission.c.id)).scalars().all())
+    assert target not in ids and {first, last, other} <= ids
+
+
+async def test_delete_student_submission_refuses_while_running(
+    example_database, app_engine
+):
+    engine = example_database
+    challenge_id = _new_challenge(engine, None)
+    sub = _graded_attempt(engine, "carol", challenge_id, [3])
+    _set_status(engine, sub, cm.SubmissionStatus.running)
+    async with app_engine.connect() as conn:
+        assert await delete_student_submission(conn, sub) is False
+        await conn.commit()
+    assert _n_outcomes(engine, sub) == 1
+    _set_status(engine, sub, cm.SubmissionStatus.queued)
+    async with app_engine.connect() as conn:
+        assert await delete_student_submission(conn, sub) is True
+        await conn.commit()
+    assert _n_outcomes(engine, sub) == 0
+    with engine.connect() as conn:
+        assert sub not in conn.execute(select(Submission.c.id)).scalars().all()
+
+
+async def test_delete_student_submission_refuses_a_reference_or_nothing(
+    with_reference, app_engine
+):
+    engine, challenge_id, student_id, reference_id = with_reference
+    async with app_engine.connect() as conn:
+        assert await delete_student_submission(conn, reference_id) is False
+        assert await delete_student_submission(conn, 99999) is False
+        await conn.commit()
+    assert _n_outcomes(engine, reference_id) == 1
+    assert _n_outcomes(engine, student_id) == 1
+
+
+async def test_delete_student_submission_renumbers_and_moves_best(
+    example_database, app_engine
+):
+    engine = example_database
+    challenge_id = _new_challenge(engine, None)
+    first = _graded_attempt(engine, "carol", challenge_id, [3], minutes_ago=30)
+    best = _graded_attempt(engine, "carol", challenge_id, [5], minutes_ago=20)
+    last = _graded_attempt(engine, "carol", challenge_id, [4], minutes_ago=10)
+    async with app_engine.connect() as conn:
+        before = await query_user_submissions(conn, 4, challenge_id)
+        assert [(s["id"], s["attempt"], s["is_best"]) for s in before] == [
+            (last, 3, False),
+            (best, 2, True),
+            (first, 1, False),
+        ]
+        assert await delete_student_submission(conn, best) is True
+        await conn.commit()
+    async with app_engine.connect() as conn:
+        after = await query_user_submissions(conn, 4, challenge_id)
+    assert [(s["id"], s["attempt"], s["is_best"]) for s in after] == [
+        (last, 2, True),
+        (first, 1, False),
+    ]
 
 
 # ── references on the leaderboard: unranked, interleaved ─────────────────────

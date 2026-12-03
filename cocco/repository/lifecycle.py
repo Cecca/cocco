@@ -19,7 +19,11 @@ from cocco.model import (
     TestOutcome,
 )
 from cocco.repository.courses import query_ordered_challenge_ids
-from cocco.repository.rules import _challenge_visible, _effective_archived_at
+from cocco.repository.rules import (
+    _challenge_visible,
+    _effective_archived_at,
+    _is_student_submission,
+)
 
 
 async def delete_exercise_set(conn: AsyncConnection, set_id: int) -> None:
@@ -304,12 +308,13 @@ async def delete_challenge(conn: AsyncConnection, challenge_id: int) -> None:
     `testcase_id` are both nullable, so an outcome detached from its submission
     could still be the only thing holding a test case down.
 
-    This is the one place in the application that destroys a submission.
-    Everything else draws the opposite line - a block stops a person without
-    retracting their work, `delete_enrollment` takes one row and nothing else,
-    a test case that has graded something is retired and never deleted. That
-    line is about a course that still exists; there is nothing left for a score
-    to be the record *of* once the challenge is gone.
+    This is not the only place that destroys a submission: `delete_reference`
+    removes a teacher's reference and `delete_student_submission` one attempt,
+    which its author or course staff may retract. The line sits elsewhere now:
+    blocking someone or removing their enrollment still never retracts their
+    work, and a test case that has graded something is retired and never
+    deleted. That line is about a course that still exists; there is nothing
+    left for a score to be the record *of* once the challenge is gone.
 
     The caller has taken `lock_challenge_submissions` first, and unlinks the
     files afterwards - `query_challenge_file_paths` says why in that order.
@@ -333,9 +338,12 @@ async def delete_challenge(conn: AsyncConnection, challenge_id: int) -> None:
     await conn.execute(delete(Challenge).where(Challenge.c.id == challenge_id))
 
 
-async def delete_reference(conn: AsyncConnection, submission_id: int) -> bool:
-    """Delete one reference solution and its outcomes. False, changing nothing,
-    while a judge is running it, or when it is not a reference.
+async def _delete_submission_unless_running(
+    conn: AsyncConnection, submission_id: int, *where
+) -> bool:
+    """Lock the submission FOR UPDATE (filtered by `where` too), refuse (False)
+    when there is none or a judge is running it, else delete its outcomes and
+    then it.
 
     The row is locked first and testoutcome touched after, the judge's order, so
     the two cannot deadlock; and for `lock_challenge_submissions`'s reason, a
@@ -345,10 +353,7 @@ async def delete_reference(conn: AsyncConnection, submission_id: int) -> bool:
     status = (
         await conn.execute(
             select(Submission.c.status)
-            .where(
-                Submission.c.id == submission_id,
-                Submission.c.reference_label.is_not(None),
-            )
+            .where(Submission.c.id == submission_id, *where)
             .with_for_update()
         )
     ).scalar_one_or_none()
@@ -359,6 +364,30 @@ async def delete_reference(conn: AsyncConnection, submission_id: int) -> bool:
     )
     await conn.execute(delete(Submission).where(Submission.c.id == submission_id))
     return True
+
+
+async def delete_reference(conn: AsyncConnection, submission_id: int) -> bool:
+    """Delete one reference solution and its outcomes. False, changing nothing,
+    while a judge is running it, or when it is not a reference. Does not commit.
+    """
+    return await _delete_submission_unless_running(
+        conn, submission_id, Submission.c.reference_label.is_not(None)
+    )
+
+
+async def delete_student_submission(conn: AsyncConnection, submission_id: int) -> bool:
+    """Delete one student's attempt and its outcomes. False, changing nothing,
+    while a judge is running it, when it is a reference, or when there is no
+    such row. Does not commit.
+
+    Whose attempt it is, and on which challenge, is not checked: the caller has
+    loaded the row and authorized it. The predicate is the backstop that keeps a
+    reference from going this way. There are no files to unlink -
+    `submission.source` is a column.
+    """
+    return await _delete_submission_unless_running(
+        conn, submission_id, _is_student_submission()
+    )
 
 
 async def delete_course(conn: AsyncConnection, course_id: int) -> None:
