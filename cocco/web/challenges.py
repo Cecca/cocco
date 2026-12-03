@@ -17,6 +17,7 @@ from cocco.repository.challenges import (
     count_running_submissions,
     insert_submission,
     query_challenge,
+    query_challenge_course_id,
     query_challenge_leaderboard,
     query_challenge_ranking,
     query_challenge_score_threshold,
@@ -236,19 +237,62 @@ async def post_submission(
     )
 
 
+def _own_delete_url_for(request: Request, course_id: int, challenge_id: int):
+    """`_staff_delete_url_for`'s twin for the student's own history: row -> the
+    URL `post_submission_delete_own` posts to. Written once so the poll and the
+    delete's answer agree."""
+
+    def url_for(submission) -> str:
+        return str(
+            request.url_for(
+                "post_submission_delete_own",
+                course_id=course_id,
+                challenge_id=challenge_id,
+                submission_id=submission["id"],
+            )
+        )
+
+    return url_for
+
+
+async def _own_rows(
+    request: Request,
+    db: DBDep,
+    user,
+    challenge_id: int,
+    course_id: int | None = None,
+    alert: dict | None = None,
+):
+    """The viewer's own rows. The Delete column is there only while the
+    challenge is not archived (presentation: `_delete_attempt` decides). With
+    `alert` (message, ok) the fragment also carries it, for the delete's
+    answer; polls pass none. Without `course_id` it is read off the challenge."""
+    submissions = await query_user_submissions(
+        db, user_id=user.id, challenge_id=challenge_id
+    )
+    delete_url_for = None
+    if await query_effective_archived_at(db, challenge_id) is None:
+        if course_id is None:
+            course_id = await query_challenge_course_id(db, challenge_id)
+        if course_id is not None:
+            delete_url_for = _own_delete_url_for(request, course_id, challenge_id)
+    return templates.TemplateResponse(
+        request=request,
+        name="f-submissions.jinja",
+        context={
+            "submissions": submissions or [],
+            "delete_url_for": delete_url_for,
+            "alert": alert,
+        },
+    )
+
+
 @router.get("/f/submissions/{challenge_id}")
 async def get_fragment_submissions(
     challenge_id: int, request: Request, db: DBDep, user: CurrentUser,
     role: ChallengeMember,
 ):
-    submissions = await query_user_submissions(db, user_id=user.id, challenge_id=challenge_id)
-    return templates.TemplateResponse(
-        request=request,
-        name="f-submissions.jinja",
-        context={
-            "submissions": submissions or []
-        },
-    )
+    return await _own_rows(request, db, user, challenge_id)
 
 
 @router.get("/f/leaderboard/{challenge_id}")
@@ -559,6 +603,36 @@ async def post_student_submission_delete(
     )
     return await _student_rows(
         request, db, course_id, challenge_id, student_id, alert=alert
+    )
+
+
+@router.post("/courses/{course_id}/{challenge_id}/submissions/{submission_id}/delete")
+async def post_submission_delete_own(
+    course_id: int,
+    challenge_id: int,
+    submission_id: int,
+    request: Request,
+    db: DBDep,
+    user: CurrentUser,
+    role: ChallengeViewer,
+):
+    """Delete one attempt from the challenge page's own history.
+
+    Behind the same gate as `post_submission`. The row must belong to the
+    challenge in the path; `_delete_attempt` then refuses anyone who is neither
+    its author nor staff. Answers with the viewer's own rows and the alert.
+    """
+    submission = await query_submission(db, submission_id)
+    if submission is None or submission["challenge_id"] != challenge_id:
+        raise HTTPException(status_code=404)
+    message = await _delete_attempt(db, user, submission)
+    alert = (
+        {"message": "Attempt deleted.", "ok": True}
+        if message is None
+        else {"message": message, "ok": False}
+    )
+    return await _own_rows(
+        request, db, user, challenge_id, course_id=course_id, alert=alert
     )
 
 

@@ -1015,6 +1015,16 @@ async def challenge_in_course(
     return (await conn.execute(stmt)).first() is not None
 
 
+async def query_challenge_course_id(conn: AsyncConnection, challenge_id: int) -> int | None:
+    """The course a challenge belongs to, or None if there is no such challenge.
+
+    For the fragments, whose path names only the challenge but whose buttons
+    post to URLs that carry the course too.
+    """
+    stmt = select(Challenge.c.course_id).where(Challenge.c.id == challenge_id)
+    return (await conn.execute(stmt)).scalar_one_or_none()
+
+
 """The columns behind a `schema.User`.
 
 Spelled once, because the block is asked about on every request and both

@@ -4,7 +4,7 @@ import logging
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import insert, select, update
+from sqlalchemy import func, insert, select, update
 
 from cocco.conftest import PUBLISHED
 from cocco import schema
@@ -283,15 +283,24 @@ async def test_a_reference_cannot_be_deleted_here(make_client, world, app_engine
     assert await _exists(app_engine, ref)
 
 
+def _own_url(world, sid, course="course", challenge="challenge"):
+    return f"/courses/{world[course]}/{world[challenge]}/submissions/{sid}/delete"
+
+
 def _routes(world, sid):
-    """Every route that deletes an attempt; the other two land in later steps."""
-    return {"staff": _staff_url(world, sid)}
+    """Every route that deletes an attempt, with who posts to it; the third
+    lands in a later step."""
+    return {
+        "staff": (_staff_url(world, sid), TEACHER),
+        "own": (_own_url(world, sid), STUDENT),
+    }
 
 
-@pytest.mark.parametrize("route", ["staff"])
+@pytest.mark.parametrize("route", ["staff", "own"])
 async def test_delete_refuses_while_running(make_client, world, app_engine, route):
     sid = await _submit(app_engine, world, status=SubmissionStatus.running)
-    response = make_client(as_=TEACHER).post(_routes(world, sid)[route])
+    url, who = _routes(world, sid)[route]
+    response = make_client(as_=who).post(url)
     assert response.status_code == 200
     assert "alert-error" in response.text and "judge is running" in response.text
     assert await _exists(app_engine, sid)
@@ -301,6 +310,111 @@ async def test_a_queued_attempt_can_be_deleted(make_client, world, app_engine):
     sid = await _submit(app_engine, world, status=SubmissionStatus.queued)
     assert make_client(as_=TEACHER).post(_staff_url(world, sid)).status_code == 200
     assert not await _exists(app_engine, sid)
+
+
+# ----- route (b): the student's own history ----------------------------------
+
+
+async def _archive(app_engine, world, what):
+    async with app_engine.connect() as conn:
+        table, key = (Challenge, "challenge") if what == "challenge" else (Course, "course")
+        await conn.execute(
+            update(table).where(table.c.id == world[key]).values(archived_at=func.now())
+        )
+        await conn.commit()
+
+
+async def test_the_author_deletes_from_their_own_history(
+    make_client, world, app_engine
+):
+    first = await _submit(app_engine, world, filename="first.py", score=1)
+    second = await _submit(app_engine, world, filename="second.py", score=2)
+    response = make_client(as_=STUDENT).post(_own_url(world, first))
+    assert response.status_code == 200
+    assert "first.py" not in response.text and "second.py" in response.text
+    assert '<hx-partial hx-target="#attempts-alert"' in response.text
+    assert "alert-success" in response.text
+    assert _own_url(world, second) in response.text
+    assert "/students/" not in response.text
+    assert not await _exists(app_engine, first)
+    assert await _exists(app_engine, second)
+
+
+async def test_another_students_attempt_is_refused(make_client, world, app_engine):
+    sid = await _submit(app_engine, world, who="bob")
+    response = make_client(as_="dave@unipd.it").post(_own_url(world, sid))
+    assert response.status_code == 403
+    assert await _exists(app_engine, sid)
+
+
+@pytest.mark.parametrize("what", ["challenge", "course"])
+async def test_an_archived_challenge_keeps_the_attempt(
+    make_client, world, app_engine, what
+):
+    sid = await _submit(app_engine, world)
+    await _archive(app_engine, world, what)
+    response = make_client(as_=STUDENT).post(_own_url(world, sid))
+    assert response.status_code == 200
+    assert "alert-error" in response.text and "archived" in response.text
+    assert "/delete" not in response.text.replace("#attempts-alert", "")
+    assert await _exists(app_engine, sid)
+
+
+async def test_a_non_member_cannot_delete_from_the_history(
+    make_client, world, app_engine
+):
+    sid = await _submit(app_engine, world)
+    assert make_client(as_=OTHER_TEACHER).post(_own_url(world, sid)).status_code == 403
+    assert await _exists(app_engine, sid)
+
+
+async def test_a_blocked_author_is_refused(make_client, world, app_engine):
+    sid = await _submit(app_engine, world)
+    client = make_client(as_=STUDENT)  # signed in before the block
+    async with app_engine.connect() as conn:
+        await conn.execute(
+            update(User).where(User.c.id == world["bob"]).values(blocked_at=func.now())
+        )
+        await conn.commit()
+    response = client.post(_own_url(world, sid))
+    assert response.status_code == 403
+    assert await _exists(app_engine, sid)
+
+
+async def test_a_challenge_mismatch_is_a_404_on_the_history_route(
+    make_client, world, app_engine
+):
+    other = await _submit(app_engine, world, challenge="elsewhere")
+    sid = await _submit(app_engine, world)
+    client = make_client(as_=STUDENT)
+    assert client.post(_own_url(world, other)).status_code == 404
+    assert client.post(_own_url(world, 99999)).status_code == 404
+    assert await _exists(app_engine, other) and await _exists(app_engine, sid)
+    assert client.post(_own_url(world, sid)).status_code == 200
+
+
+@pytest.mark.parametrize("what", ["challenge", "course"])
+async def test_the_student_fragment_has_no_delete_once_archived(
+    make_client, world, app_engine, what
+):
+    await _submit(app_engine, world)
+    await _archive(app_engine, world, what)
+    student = make_client(as_=STUDENT).get(f"/f/submissions/{world['challenge']}")
+    assert student.status_code == 200
+    assert "/delete" not in student.text and "Delete" not in student.text
+
+
+async def test_the_challenge_page_has_the_alert_slot_and_column(
+    make_client, world, app_engine
+):
+    url = f"/courses/{world['course']}/{world['challenge']}"
+    page = make_client(as_=STUDENT).get(url)
+    assert 'id="attempts-alert"' in page.text
+    assert '<th class="w-20"></th>' in page.text
+    await _archive(app_engine, world, "challenge")
+    page = make_client(as_=STUDENT).get(url)
+    assert 'id="attempts-alert"' in page.text
+    assert '<th class="w-20"></th>' not in page.text
 
 
 # ----- rendering -------------------------------------------------------------
@@ -333,7 +447,9 @@ async def test_the_staff_poll_and_the_student_fragment(
 
     student = make_client(as_=STUDENT).get(f"/f/submissions/{world['challenge']}")
     assert student.status_code == 200
-    assert "/delete" not in student.text and "Delete" not in student.text
+    # the student's rows carry route (b)'s URL, never the staff one
+    assert _own_url(world, sid) in student.text
+    assert "/students/" not in student.text
 
 
 # ----- effects ---------------------------------------------------------------
