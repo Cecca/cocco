@@ -49,6 +49,12 @@
       <a href="{{ url_for('get_challenge_edit', course_id=submission.course_id, challenge_id=submission.challenge_id) }}#references"
          class="btn btn-sm btn-ghost border border-base-300 font-semibold">Reference solutions card</a>
       {% endif %}
+      {% if can_delete %}
+      <button type="button" class="btn btn-sm btn-ghost border border-base-300 text-error"
+              hx-post="{{ url_for('post_submission_delete', submission_id=submission.id) }}"
+              hx-target="#submission-alert" hx-swap="innerHTML"
+              hx-confirm="Delete attempt #{{ submission.attempt }} ({{ submission.filename }}) and its results? This can't be undone. Later attempts are renumbered.">Delete</button>
+      {% endif %}
       <div class="flex items-center gap-2">
         {% if submission.status == "queued" %}
         <span class="badge badge-ghost gap-1.5 font-mono font-semibold">queued</span>
@@ -69,6 +75,8 @@
       </div>
     </div>
   </div>
+
+  <div id="submission-alert"></div>
 
   <!-- ══ SOURCE ══════════════════════════════════════════════════════ -->
   <div class="card bg-base-100 border border-base-300 shadow-sm mb-6">

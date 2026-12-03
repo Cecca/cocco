@@ -10,6 +10,7 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
+    Response,
     UploadFile,
 )
 
@@ -374,6 +375,16 @@ async def get_submission(
     # A reference has no author to speak of: its `user_id` is the staff member
     # who added it, so nobody is "the author" and no per-student page exists.
     viewer_is_author = not is_reference and submission["user_id"] == user.id
+    # Whether to draw the Delete button; the route decides for itself. The
+    # archived read is only worth making for an author who is not staff.
+    can_delete = not is_reference and (
+        is_staff
+        or (
+            viewer_is_author
+            and await query_effective_archived_at(db, submission["challenge_id"])
+            is None
+        )
+    )
 
     course_id = submission["course_id"]
     challenge_id = submission["challenge_id"]
@@ -400,6 +411,7 @@ async def get_submission(
             "outcomes": visible_outcomes(submission["outcomes"], is_staff),
             "is_staff": is_staff,
             "viewer_is_author": viewer_is_author,
+            "can_delete": can_delete,
             "is_reference": is_reference,
             "back_url": back_url,
             "back_label": back_label,
@@ -410,6 +422,44 @@ async def get_submission(
             ),
         },
     )
+
+
+@router.post("/submissions/{submission_id}/delete")
+async def post_submission_delete(
+    submission_id: int, request: Request, db: DBDep, user: CurrentUser
+):
+    """Delete one attempt from its own page.
+
+    Refused with 200 and an alert in `#submission-alert`; deleted, the page has
+    nothing left to show, so the answer is an `HX-Redirect` to where the viewer
+    came from: the challenge for the author, the student's page for staff.
+    """
+    submission = await query_submission(db, submission_id)
+    if submission is None:
+        raise HTTPException(status_code=404)
+    message = await _delete_attempt(db, user, submission)
+    if message is not None:
+        return templates.TemplateResponse(
+            request=request,
+            name="f-edit-result.jinja",
+            context={"message": message, "ok": False},
+        )
+    course_id = submission["course_id"]
+    challenge_id = submission["challenge_id"]
+    if submission["user_id"] != user.id and await _on_the_standings(
+        db, submission["user_id"], challenge_id
+    ):
+        target = request.url_for(
+            "get_challenge_student",
+            course_id=course_id,
+            challenge_id=challenge_id,
+            student_id=submission["user_id"],
+        )
+    else:
+        target = request.url_for(
+            "get_challenge", course_id=course_id, challenge_id=challenge_id
+        )
+    return Response(status_code=204, headers={"HX-Redirect": str(target)})
 
 
 @router.get("/f/submission/{submission_id}")
@@ -636,6 +686,21 @@ async def post_submission_delete_own(
     )
 
 
+async def _on_the_standings(db: DBDep, student_id: int, challenge_id: int) -> bool:
+    """Whether `get_challenge_student` has a page for this person.
+
+    Only people the standings would list: someone who has submitted, or a
+    student enrolled on the course. Anyone else is a stranger to this
+    challenge and their name is none of this page's business. Also what the
+    delete from the submission page asks, to know where it may send staff.
+    """
+    enrolled = await query_user_role(db, user_id=student_id, challenge_id=challenge_id)
+    submissions = await query_user_submissions(
+        db, user_id=student_id, challenge_id=challenge_id
+    )
+    return enrolled is not None or submissions is not None
+
+
 @router.get("/courses/{course_id}/{challenge_id}/students/{student_id}")
 async def get_challenge_student(
     course_id: int,
@@ -654,14 +719,7 @@ async def get_challenge_student(
     if student is None:
         raise HTTPException(status_code=404)
 
-    # Only people the standings would list: someone who has submitted, or a
-    # student enrolled on the course. Anyone else is a stranger to this
-    # challenge and their name is none of this page's business.
-    enrolled = await query_user_role(db, user_id=student_id, challenge_id=challenge_id)
-    submissions = await query_user_submissions(
-        db, user_id=student_id, challenge_id=challenge_id
-    )
-    if enrolled is None and submissions is None:
+    if not await _on_the_standings(db, student_id, challenge_id):
         raise HTTPException(status_code=404)
 
     return templates.TemplateResponse(

@@ -288,15 +288,15 @@ def _own_url(world, sid, course="course", challenge="challenge"):
 
 
 def _routes(world, sid):
-    """Every route that deletes an attempt, with who posts to it; the third
-    lands in a later step."""
+    """Every route that deletes an attempt, with who posts to it."""
     return {
+        "page": (f"/submissions/{sid}/delete", STUDENT),
         "staff": (_staff_url(world, sid), TEACHER),
         "own": (_own_url(world, sid), STUDENT),
     }
 
 
-@pytest.mark.parametrize("route", ["staff", "own"])
+@pytest.mark.parametrize("route", ["staff", "own", "page"])
 async def test_delete_refuses_while_running(make_client, world, app_engine, route):
     sid = await _submit(app_engine, world, status=SubmissionStatus.running)
     url, who = _routes(world, sid)[route]
@@ -491,3 +491,111 @@ async def test_a_delete_is_logged(make_client, world, app_engine, caplog):
     assert record.course_id == world["course"]
     assert record.challenge_id == world["challenge"]
     assert record.attempt_filename == "gone.py" and record.attempt == 1
+
+
+# ----- route (c): the submission page ----------------------------------------
+
+
+def _page_url(sid):
+    return f"/submissions/{sid}/delete"
+
+
+def _has_delete(html, sid) -> bool:
+    # url_for renders an absolute URL under the test client's host
+    return f'hx-post="http://testserver{_page_url(sid)}"' in html
+
+
+def _challenge_url(world):
+    return f"/courses/{world['course']}/{world['challenge']}"
+
+
+async def test_the_author_deletes_from_the_page(make_client, world, app_engine):
+    sid = await _submit(app_engine, world)
+    response = make_client(as_=STUDENT).post(_page_url(sid))
+    assert response.status_code == 204
+    assert response.headers["HX-Redirect"].endswith(_challenge_url(world))
+    assert not await _exists(app_engine, sid)
+
+
+async def test_staff_are_sent_to_the_students_page(make_client, world, app_engine):
+    sid = await _submit(app_engine, world)
+    response = make_client(as_=TEACHER).post(_page_url(sid))
+    assert response.status_code == 204
+    assert response.headers["HX-Redirect"].endswith(
+        f"{_challenge_url(world)}/students/{world['bob']}"
+    )
+    assert not await _exists(app_engine, sid)
+
+
+async def test_staff_are_sent_to_the_standings_when_the_page_would_404(
+    make_client, world, app_engine
+):
+    sid = await _submit(app_engine, world, who="frank")
+    response = make_client(as_=TEACHER).post(_page_url(sid))
+    assert response.status_code == 204
+    assert response.headers["HX-Redirect"].endswith(_challenge_url(world))
+    assert not await _exists(app_engine, sid)
+
+
+async def test_another_student_cannot_delete_from_the_page(
+    make_client, world, app_engine
+):
+    sid = await _submit(app_engine, world)
+    assert make_client(as_=OTHER_STUDENT).post(_page_url(sid)).status_code == 403
+    assert await _exists(app_engine, sid)
+
+
+@pytest.mark.parametrize("who", [TEACHER, STUDENT])
+async def test_a_reference_or_missing_id_is_a_404_on_the_page(
+    make_client, world, app_engine, who
+):
+    ref = await _submit(
+        app_engine, world, who="alice", filename="ref.py",
+        reference_label="Naive", reference_visibility=ReferenceVisibility.source,
+    )
+    client = make_client(as_=who)
+    assert client.post(_page_url(ref)).status_code == 404
+    assert client.post(_page_url(ref + 1000)).status_code == 404
+    assert await _exists(app_engine, ref)
+
+
+async def test_an_archived_challenge_on_the_page(make_client, world, app_engine):
+    sid = await _submit(app_engine, world)
+    await _archive(app_engine, world, "challenge")
+    response = make_client(as_=STUDENT).post(_page_url(sid))
+    assert response.status_code == 200
+    assert "alert-error" in response.text and "archived" in response.text
+    assert await _exists(app_engine, sid)
+    response = make_client(as_=TEACHER).post(_page_url(sid))
+    assert response.status_code == 204
+    assert not await _exists(app_engine, sid)
+
+
+async def test_the_page_shows_delete_to_author_and_staff(
+    make_client, world, app_engine
+):
+    sid = await _submit(app_engine, world)
+    for who in (STUDENT, TEACHER):
+        page = make_client(as_=who).get(f"/submissions/{sid}")
+        assert page.status_code == 200
+        assert _has_delete(page.text, sid)
+        assert 'id="submission-alert"' in page.text
+
+
+async def test_the_page_hides_delete_where_it_would_be_refused(
+    make_client, world, app_engine
+):
+    ref = await _submit(
+        app_engine, world, who="alice", filename="ref.py",
+        reference_label="Naive", reference_visibility=ReferenceVisibility.source,
+    )
+    for who in (TEACHER, STUDENT):
+        page = make_client(as_=who).get(f"/submissions/{ref}")
+        assert page.status_code == 200
+        assert not _has_delete(page.text, ref)
+    sid = await _submit(app_engine, world)
+    await _archive(app_engine, world, "challenge")
+    page = make_client(as_=STUDENT).get(f"/submissions/{sid}")
+    assert page.status_code == 200
+    assert not _has_delete(page.text, sid)
+    assert 'id="submission-alert"' in page.text
