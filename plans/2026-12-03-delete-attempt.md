@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Delete an attempt
@@ -370,3 +370,42 @@ One commit per step.
 - Soft delete or undo.
 - A flash message on the page a redirect lands on.
 - A cap on how many attempts a student may delete, or a "deleted N attempts" counter for staff.
+
+## Implementation summary (2026-12-03)
+
+Implemented in five commits, `f943917`..`7068c20`, after the user confirmed decisions 2 (hard
+delete) and 3 (attempt numbers close up). 1505 non-integration and 66 integration tests pass.
+
+| Step | Commit | What landed |
+|---|---|---|
+| 1 | `f943917` | `_delete_submission_unless_running` under `delete_reference` and the new `delete_student_submission`; `delete_challenge`'s docstring; repository tests. |
+| 2 | `83741a7` | `authorize_submission_delete`, `_delete_attempt` (archive alert, running alert, commit, log), route (a) `post_student_submission_delete`, the `delete_url_for` Delete column in `f-submissions.jinja`, `#attempts-alert` on `challenge-student.jinja`; new `cocco/test_delete_attempt_routes.py`. |
+| 3 | `7424fa1` | Route (b) `post_submission_delete_own`, `_own_rows` shared by the student poll and the route, `query_challenge_course_id`, `#attempts-alert` and the column header on `challenge.jinja`. |
+| 4 | `11e3260` | Route (c) `post_submission_delete`, `can_delete` and the header button on `submission.jinja`, `#submission-alert`, `_on_the_standings` extracted from `get_challenge_student`. |
+| 5 | `7068c20` | `students.md#reading-results`, `submissions.md#statuses`, `challenges.md#standings`; `domain-rules.md`, `pages.md`, `authorization.md`; CHANGELOG. |
+
+Steps 1–9 of the plan's *Steps* map onto these five as its *Order of work* says. Section 2 needed
+no change: `query_submission` already returned every column the routes use.
+
+**Where the implementation differs from the plan above:**
+
+- **The history alert is an `<hx-partial hx-target="#attempts-alert">`, not an
+  `hx-swap-oob` `<div>`.** htmx 4 parses a response inside `<template>`. A leading `<div>`
+  switches the parser to "in body", and every `<tr>` after it is dropped (checked with parse5),
+  so the rows would vanish until the next poll. A `<template>` is legal among rows.
+- **The log field is `attempt_filename`, not `filename`.** `filename` is a `LogRecord`
+  attribute, and passing it in `extra` raises `KeyError`.
+- **`challenge.jinja` has its own `#attempts-alert`** in the history card; it doesn't reuse
+  `#submit-result`, which sits in the Submit card that an archived challenge doesn't render.
+- **The submission page's confirm text omits "It is the attempt that counts…"**, since
+  `query_submission` doesn't compute `is_best`.
+- **The student fragment's course id** comes from a new one-column read,
+  `query_challenge_course_id`, as nothing existing returned it alone.
+- **Route (b) sits beside route (a)** in `challenges.py`, not beside `post_submission`, so both
+  deletes and `_delete_attempt` are together.
+- **Staff docs extend `{#standings}`**; no `{#delete-attempt}` section and no new `?` button.
+
+**Not verified here:** the manual check (step 10) wasn't run: no browser click-through of the
+confirm texts, the alerts, the `<hx-partial>` swap, the row's `stopPropagation`, or deleting a
+queued row with the judge stopped and then started. The tests run against the `compose.yaml`
+Postgres, because `pg-start` needs a `PGDATA` this checkout doesn't set.
