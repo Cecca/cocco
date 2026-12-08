@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Make a failing test case look like a failure
@@ -140,3 +140,27 @@ redaction regression check).
 - No per-test maximum or `passed` field in the evaluator contract. If partial credit ever needs
   showing, that's the way in, and `outcome_passed` is the one place to change.
 - Exercises (`f-exercise-job.jinja`) have their own `passed` and aren't touched.
+
+## Implementation summary (2026-12-08)
+
+Implemented in four commits, `949382e`..`8b3e198`, on `plan/test-case-failures`.
+
+| Step | Commit | What landed |
+|---|---|---|
+| 1 | `949382e` | `_test_passed` in `repository/rules.py`; `n_passed` in `_score_columns`, `query_user_submissions` and `query_challenge_standings` (the references' `n_passed` comes from the standings CTE, so there was no separate query to fix); `outcome_passed` and `summarize_outcomes` in `web/challenges.py`; repository and unit tests. |
+| 2 | `22927b3` | `results_context(outcomes)` (`outcomes`, `rows` of `(outcome, passed)`, `summary`) feeds both the page and the fragment; `f-submission-results.jinja` has the dots, `ran` / `ran · scored zero`, green/red score, tinted failing rows and a red `judge` label; route tests for the row colours and for redaction. |
+| 3 | `a5d060c` | Summary tiles (`N / M passed`, `scored zero`, one per other verdict) in a `role="group"` labelled "Summary", only once the submission is `done` and not on a compile failure; seven route tests. |
+| 4 | `8b3e198` | `submissions.md#results`, the pass rule in `domain-rules.md`, `results_context` in `pages.md`, CHANGELOG. |
+
+**Where the implementation differs from the plan above:**
+
+- **`compile_failure` is in the verdict order**, last, after `judge_internal_error`. It is an `OutcomeEnum` value a test can carry. Its tile never shows, because the tiles are skipped on a compile failure.
+- **The template reads `rows`, a list of pairs built by `results_context`**, out of the options step 1 left open. Neither a Jinja global nor a `passed` key in `visible_outcomes` was used.
+- **The dot carries `mr-2`** for spacing, and the summary row is `flex flex-wrap gap-3` so the tiles wrap on narrow screens.
+- **No `.claude/rules` change for the tiles' markup**, only the pass rule and one sentence on `results_context`.
+
+**Not verified here:**
+
+- **The page was never looked at in a browser**, in light or dark theme. Only the rendered HTML was checked by tests.
+- **The new classes were checked by name only.** Every one is in the built `styles.css` after `npm run build:css`, but nobody has seen how they look.
+- **Tests ran against a throwaway PostgreSQL** started in the session scratchpad on 127.0.0.1:5432. The full suite passed, integration tests included (1592).
