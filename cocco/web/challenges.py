@@ -140,6 +140,18 @@ def summarize_outcomes(outcomes) -> dict:
     }
 
 
+def results_context(outcomes) -> dict:
+    """What `f-submission-results.jinja` reads besides the submission: the
+    outcomes, each row paired with whether it passed (so the template holds no
+    rule), and the summary. One function for the page and the polled fragment,
+    so the two can't drift."""
+    return {
+        "outcomes": outcomes,
+        "rows": [(outcome, outcome_passed(outcome)) for outcome in outcomes],
+        "summary": summarize_outcomes(outcomes),
+    }
+
+
 @router.get("/courses/{course_id}/{challenge_id}")
 async def get_challenge(
     course_id: int,
@@ -458,8 +470,7 @@ async def get_submission(
         context={
             "user": user,
             "submission": submission,
-            "outcomes": outcomes,
-            "summary": summarize_outcomes(outcomes),
+            **results_context(outcomes),
             "is_staff": is_staff,
             "viewer_is_author": viewer_is_author,
             "can_delete": can_delete,
@@ -530,8 +541,7 @@ async def get_fragment_submission_results(
         name="f-submission-results.jinja",
         context={
             "submission": submission,
-            "outcomes": outcomes,
-            "summary": summarize_outcomes(outcomes),
+            **results_context(outcomes),
             "is_staff": is_staff,
         },
     )

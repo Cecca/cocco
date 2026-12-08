@@ -3,8 +3,10 @@
    has to render the "nothing yet" states too.
 
    Context: `submission` (status and aggregates), `outcomes` - already put
-   through `visible_outcomes`, so a redacted field is simply absent here - and
-   `is_staff`. #}
+   through `visible_outcomes`, so a redacted field is simply absent here -
+   `rows` (`(outcome, passed)` pairs over the same outcomes, from
+   `results_context`, so the pass rule stays in Python), `summary` (counts,
+   unused here yet) and `is_staff`. #}
 
 {# The judge records a compile failure once per test case, all carrying the same
    compiler output, so the first one is the whole story. Compiler output does
@@ -58,8 +60,8 @@
           </tr>
         </thead>
         <tbody>
-          {% for outcome in outcomes %}
-          <tr>
+          {% for outcome, passed in rows %}
+          <tr{% if not passed %} class="bg-error/5"{% endif %}>
             <td class="font-mono font-semibold text-base-content/50">
               {{ outcome.execution_order + 1 }}
               {% if outcome.is_sample %}
@@ -71,14 +73,20 @@
               <span class="badge badge-ghost badge-sm font-mono ml-1">retired</span>
               {% endif %}
             </td>
-            <td>
-              {% if outcome.outcome == "success" %}
-              <span class="font-mono text-sm font-semibold text-success">✓ success</span>
+            <td class="whitespace-nowrap">
+              {% if passed %}
+              <span class="inline-block h-2 w-2 rounded-full bg-success mr-2"></span><span class="font-mono text-sm font-semibold text-base-content/60">ran</span>
+              {% elif outcome.outcome == "success" %}
+              <span class="inline-block h-2 w-2 rounded-full bg-error mr-2"></span><span class="font-mono text-sm font-semibold text-base-content/60">ran</span> <span class="font-mono text-xs text-error">· scored zero</span>
               {% else %}
-              <span class="font-mono text-sm font-semibold text-error">✗ {{ outcome.outcome }}</span>
+              <span class="inline-block h-2 w-2 rounded-full bg-error mr-2"></span><span class="font-mono text-sm font-semibold text-error">✗ {{ outcome.outcome }}</span>
               {% endif %}
             </td>
-            <td class="text-right font-mono text-sm">{{ outcome.score | score }}</td>
+            {% if passed %}
+            <td class="text-right font-mono text-sm text-success">{{ outcome.score | score }}</td>
+            {% else %}
+            <td class="text-right font-mono text-sm text-error">{{ outcome.score | score }}</td>
+            {% endif %}
             <td class="text-right font-mono text-sm text-base-content/60">{{ outcome.elapsed_s | duration }}</td>
             <td class="text-right font-mono text-sm text-base-content/60">
               {{ (outcome.peak_memory_bytes / 1024 / 1024) | round(1) ~ " MB" if outcome.peak_memory_bytes else "—" }}
@@ -90,10 +98,14 @@
           {% if outcome.outcome != "compile_failure" %}
           {% for label, body in [("judge", outcome.message), ("stdout", outcome.stdout), ("stderr", outcome.stderr)] %}
           {% if body %}
-          <tr>
+          <tr{% if not passed %} class="bg-error/5"{% endif %}>
             <td colspan="5" class="pt-0">
               <div class="flex items-start gap-3">
+                {% if label == "judge" and not passed %}
+                <span class="font-mono text-[10px] uppercase tracking-wider text-error pt-1 w-14 shrink-0">{{ label }}</span>
+                {% else %}
                 <span class="font-mono text-[10px] uppercase tracking-wider text-base-content/40 pt-1 w-14 shrink-0">{{ label }}</span>
+                {% endif %}
                 <pre class="flex-1 overflow-x-auto rounded-lg bg-base-200 px-3 py-2 text-xs font-mono whitespace-pre-wrap">{{ body }}</pre>
               </div>
             </td>

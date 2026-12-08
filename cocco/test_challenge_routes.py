@@ -6,6 +6,7 @@ challenge. Matteo administers the site, so he is staff on both without an
 enrollment anywhere - `effective_course_role`'s promotion, from the outside.
 """
 
+import re
 from datetime import datetime, timezone
 
 import pytest
@@ -808,7 +809,15 @@ def test_render_score_prints_the_raw_number(value, text):
 
 
 async def _graded(app_engine, challenge_id, user_id, scores):
-    """A finished submission by `user_id` whose tests scored `scores`."""
+    """A finished submission by `user_id` whose tests ran and scored `scores`."""
+    return await _graded_with(
+        app_engine, challenge_id, user_id,
+        [("success", score, None) for score in scores],
+    )
+
+
+async def _graded_with(app_engine, challenge_id, user_id, rows):
+    """A finished submission whose tests are `rows`: `(outcome, score, message)`."""
     from cocco.model import (
         OutcomeEnum, Submission, SubmissionStatus, TestCase, TestOutcome,
     )
@@ -825,7 +834,7 @@ async def _graded(app_engine, challenge_id, user_id, scores):
                 .returning(Submission.c.id)
             )
         ).scalar_one()
-        for order, score in enumerate(scores):
+        for order, (outcome, score, message) in enumerate(rows):
             testcase_id = (
                 await conn.execute(
                     insert(TestCase)
@@ -837,11 +846,57 @@ async def _graded(app_engine, challenge_id, user_id, scores):
             await conn.execute(
                 insert(TestOutcome).values(
                     submission_id=submission_id, testcase_id=testcase_id,
-                    outcome=OutcomeEnum.success, elapsed_s=0.1, score=score,
+                    outcome=OutcomeEnum(outcome), elapsed_s=0.1, score=score,
+                    message=message,
                 )
             )
         await conn.commit()
     return submission_id
+
+
+async def test_a_run_that_scored_zero_does_not_look_like_a_pass(
+    client, world, app_engine
+):
+    challenge_id = await _add_challenge(app_engine, world["course"], PUBLISHED)
+    submission_id = await _graded_with(
+        app_engine, challenge_id, world["bob"],
+        [("success", 0, None), ("success", 1, None), ("timeout", 0, None)],
+    )
+
+    sign_in_as(client, STUDENT)
+    # The page only holds the polling shell; the table is the fragment.
+    page = client.get(f"/f/submission/{submission_id}").text
+    assert "✓ success" not in page
+    assert "scored zero" in page
+    zero, passing, timeout = [
+        row
+        for row in re.findall(r"<tr.*?</tr>", page, re.S)
+        if re.search(r'text-right font-mono text-sm text-(success|error)"', row)
+    ]
+    assert 'text-sm text-error"' in zero
+    assert "text-success" not in zero
+    assert "text-success" in passing and "text-error" not in passing
+    assert 'text-sm text-error"' in timeout and "✗ timeout" in timeout
+    assert page.count('class="bg-error/5"') == 2
+
+
+async def test_a_student_does_not_see_the_message_of_a_failing_hidden_test(
+    client, world, app_engine
+):
+    challenge_id = await _add_challenge(app_engine, world["course"], PUBLISHED)
+    submission_id = await _graded_with(
+        app_engine, challenge_id, world["bob"],
+        [("success", 0, "expected 42 got 41")],
+    )
+
+    sign_in_as(client, STUDENT)
+    assert "expected 42 got 41" not in client.get(f"/submissions/{submission_id}").text
+    fragment = client.get(f"/f/submission/{submission_id}").text
+    assert "scored zero" in fragment
+    assert "expected 42 got 41" not in fragment
+
+    sign_in_as(client, TEACHER)
+    assert "expected 42 got 41" in client.get(f"/f/submission/{submission_id}").text
 
 
 async def _set_threshold(app_engine, challenge_id, threshold):

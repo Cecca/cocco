@@ -12,6 +12,7 @@ from cocco.languages import load_languages
 from cocco.main import app
 from cocco.web.challenges import (
     outcome_passed,
+    results_context,
     summarize_outcomes,
     visible_outcomes,
 )
@@ -179,6 +180,22 @@ def test_summarize_outcomes_of_nothing():
         "n_zero": 0,
         "verdicts": [],
     }
+
+
+def test_results_context_pairs_each_outcome_with_whether_it_passed():
+    outcomes = [
+        _outcome(True, outcome="success", score=1.0),
+        _outcome(True, outcome="success", score=0.0),
+        _outcome(True, outcome="timeout", score=0.0),
+    ]
+    context = results_context(outcomes)
+    assert context["outcomes"] is outcomes
+    assert [(o["outcome"], passed) for o, passed in context["rows"]] == [
+        ("success", True),
+        ("success", False),
+        ("timeout", False),
+    ]
+    assert context["summary"] == summarize_outcomes(outcomes)
 
 
 # Deliberately not `with TestClient(...)`: entering the context runs the startup
