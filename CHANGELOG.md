@@ -6,6 +6,7 @@
 - *(editor)* Reference solutions: graded like a submission, shown on the leaderboard unranked
 - *(cli)* Reference solutions travel with `cocco pull` / `push`
 - *(challenges)* Delete an attempt: students their own, staff anyone's, from the history or the submission page
+- *(challenges)* A test that ran but scored zero shows as a failure, with a summary of passes and verdicts above the table
 
 ## [0.1.0] - 2026-08-14
 

@@ -61,8 +61,12 @@ the compiler said, and every test scores zero without being run.
 
 Otherwise there is one row per test case:
 
-- **Verdict**: `success` means your program ran to the end and its output was
-  scored. It doesn't mean the answer was right: look at the score for that.
+- **Verdict**: `ran` means your program ran to the end and its output was
+  scored. It doesn't say the answer was right: the colour of the score does.
+  A green score means the test earned points, so it passed. A red score means
+  it earned none, and the verdict then reads `ran · scored zero`. Every row
+  starts with a dot, green for a test that passed and red for one that
+  didn't. Any other verdict is a failure, shown as `✗` and the name:
   `timeout` means it ran out of time, `out_of_memory` that it used too much
   memory, and `runtime_error` that it crashed or ended with an error.
   `evaluator_error` and `judge_internal_error` mean something went wrong on
@@ -70,6 +74,11 @@ Otherwise there is one row per test case:
 - **Score**: the points that test earned.
 - **Time**: the CPU time your program used.
 - **Memory**: the most memory it used at any moment.
+
+Failing tests are tinted red, together with the rows showing their output.
+Once the submission is graded, a row of tiles above the table sums it up: how
+many tests passed out of all of them, how many ran but scored zero, and one
+tile for each other verdict that occurred.
 
 Tests marked **sample** are the ones you can download from the challenge page.
 On those you also see your program's output (stdout and stderr) and the
