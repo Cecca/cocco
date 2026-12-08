@@ -10,7 +10,11 @@ from starlette.routing import Match
 
 from cocco.languages import load_languages
 from cocco.main import app
-from cocco.web.challenges import visible_outcomes
+from cocco.web.challenges import (
+    outcome_passed,
+    summarize_outcomes,
+    visible_outcomes,
+)
 from cocco.web.templating import (
     STATIC_DIR,
     TEMPLATES_DIR,
@@ -132,6 +136,49 @@ def test_visible_outcomes_redacts_hidden_test_cases_for_students():
 def test_visible_outcomes_shows_everything_to_staff():
     outcomes = [_outcome(is_sample=False), _outcome(is_sample=True)]
     assert visible_outcomes(outcomes, is_staff=True) == outcomes
+
+
+@pytest.mark.parametrize(
+    "outcome, score, passed",
+    [
+        ("success", 1.0, True),
+        ("success", 0.25, True),
+        ("success", 0.0, False),
+        ("success", -3.0, False),
+        ("success", None, False),
+        ("timeout", 5.0, False),
+        ("runtime_error", None, False),
+    ],
+)
+def test_outcome_passed_is_a_run_that_scored_above_zero(outcome, score, passed):
+    assert outcome_passed(_outcome(True, outcome=outcome, score=score)) is passed
+
+
+def test_summarize_outcomes_counts_passes_zeros_and_other_verdicts():
+    outcomes = [
+        _outcome(True, outcome="success", score=1.0),
+        _outcome(True, outcome="success", score=0.0),
+        _outcome(True, outcome="success", score=None),
+        _outcome(True, outcome="success", score=-1.0),
+        _outcome(True, outcome="runtime_error", score=0.0),
+        _outcome(True, outcome="timeout", score=0.0),
+        _outcome(True, outcome="timeout", score=0.0),
+    ]
+    assert summarize_outcomes(outcomes) == {
+        "n_tests": 7,
+        "n_passed": 1,
+        "n_zero": 3,
+        "verdicts": [("timeout", 2), ("runtime_error", 1)],
+    }
+
+
+def test_summarize_outcomes_of_nothing():
+    assert summarize_outcomes([]) == {
+        "n_tests": 0,
+        "n_passed": 0,
+        "n_zero": 0,
+        "verdicts": [],
+    }
 
 
 # Deliberately not `with TestClient(...)`: entering the context runs the startup

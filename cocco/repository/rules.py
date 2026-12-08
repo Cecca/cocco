@@ -8,6 +8,7 @@ from sqlalchemy import (
 from cocco.model import (
     Challenge,
     Course,
+    OutcomeEnum,
     Submission,
 )
 
@@ -70,6 +71,18 @@ def _clears_threshold(score, threshold):
     """`threshold IS NULL OR score >= threshold`, for a score expression and a
     threshold expression (column, scalar subquery or bound value)."""
     return or_(threshold.is_(None), score >= threshold)
+
+
+# Whether one test passed: it ran to the end (`success`) and scored above zero.
+# `success` alone only means "ran and was scored", so a wrong answer is a
+# `success` with score 0. Presentation only, never stored. The Python twin is
+# `outcome_passed` in `cocco/web/challenges.py`; the `text()` queries
+# `query_user_submissions` and `query_challenge_standings` spell it as
+# `outcome = 'success' AND coalesce(score, 0) > 0`.
+def _test_passed(outcome, score):
+    """`outcome = 'success' AND coalesce(score, 0) > 0`, for an outcome and a
+    score expression."""
+    return and_(outcome == OutcomeEnum.success, func.coalesce(score, 0) > 0)
 
 
 # Whether a submission is a student's rather than a teacher's reference

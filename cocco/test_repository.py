@@ -2929,3 +2929,40 @@ async def test_lock_challenge_references_returns_the_running_ones(example_databa
         assert await lock_challenge_references(conn, [queued, student]) == []
         assert await lock_challenge_references(conn, []) == []
         await conn.rollback()
+
+
+# ── what counts as a passed test ──────────────────────────────────────────────
+async def test_n_passed_counts_scored_runs_not_runs(example_database, app_engine):
+    """`success` only means the program ran and was scored: a wrong answer is a
+    `success` with score 0. One test ran and scored 0, one ran and scored 1,
+    one timed out - one pass, in every query that carries `n_passed`."""
+    challenge_id = _new_challenge(example_database, None)
+    sub_id = _graded_attempt(
+        example_database,
+        "carol",
+        challenge_id,
+        [0, 1, 0],
+        outcomes=[
+            cm.OutcomeEnum.success,
+            cm.OutcomeEnum.success,
+            cm.OutcomeEnum.timeout,
+        ],
+    )
+    async with app_engine.connect() as conn:
+        page = await query_submission(conn, sub_id)
+        assert [page["n_passed"], page["n_tests"]] == [1, 3]
+        polled = await query_submission_outcomes(conn, sub_id)
+        assert [polled["n_passed"], polled["n_tests"]] == [1, 3]
+        [attempt] = await query_user_submissions(conn, 4, challenge_id)
+        assert [attempt["n_passed"], attempt["n_tests"]] == [1, 3]
+        standings = await query_challenge_standings(conn, challenge_id)
+        carol = next(r for r in standings if r["nickname"] == "carol")
+        assert [carol["n_passed"], carol["n_tests"]] == [1, 3]
+
+
+async def test_a_missing_score_is_not_a_pass(example_database, app_engine):
+    challenge_id = _new_challenge(example_database, None)
+    sub_id = _graded_attempt(example_database, "carol", challenge_id, [None, -1, 2])
+    async with app_engine.connect() as conn:
+        page = await query_submission(conn, sub_id)
+        assert [page["n_passed"], page["n_tests"]] == [1, 3]

@@ -10,7 +10,6 @@ from cocco.model import (
     Course,
     Enrollment,
     LeaderboardRanking,
-    OutcomeEnum,
     ReferenceVisibility,
     Submission,
     SubmissionStatus,
@@ -27,6 +26,7 @@ from cocco.repository.rules import (
     _clears_threshold,
     _effective_archived_at,
     _is_student_submission,
+    _test_passed,
 )
 
 
@@ -114,7 +114,10 @@ async def query_user_submissions(conn: AsyncConnection, user_id: int, challenge_
                json_agg(testoutcome ORDER BY testoutcome.id) AS outcome,
                sum(coalesce(score, 0)) AS score,
                sum(elapsed_s) AS elapsed_s,
-               count(*) FILTER (WHERE outcome = 'success') AS n_passed,
+               -- `_test_passed`'s rule: ran, and scored above zero
+               count(*) FILTER (
+                   WHERE outcome = 'success' AND coalesce(score, 0) > 0
+               ) AS n_passed,
                count(*) AS n_tests
         FROM testoutcome
         GROUP BY submission_id
@@ -179,7 +182,7 @@ def _score_columns(outcomes, threshold=None):
         score.label("score"),
         func.sum(outcomes.c.elapsed_s).label("elapsed_s"),
         func.count()
-        .filter(outcomes.c.outcome == OutcomeEnum.success)
+        .filter(_test_passed(outcomes.c.outcome, outcomes.c.score))
         .label("n_passed"),
         func.count().label("n_tests"),
     ]
@@ -635,7 +638,10 @@ async def query_challenge_standings(conn: AsyncConnection, challenge_id: int):
         SELECT submission_id,
                sum(coalesce(score, 0)) AS score,
                sum(elapsed_s) AS elapsed_s,
-               count(*) FILTER (WHERE outcome = 'success') AS n_passed,
+               -- `_test_passed`'s rule: ran, and scored above zero
+               count(*) FILTER (
+                   WHERE outcome = 'success' AND coalesce(score, 0) > 0
+               ) AS n_passed,
                count(*) AS n_tests
         FROM testoutcome
         GROUP BY submission_id

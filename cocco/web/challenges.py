@@ -14,6 +14,7 @@ from fastapi import (
     UploadFile,
 )
 
+from cocco.model import OutcomeEnum
 from cocco.repository.challenges import (
     count_running_submissions,
     insert_submission,
@@ -89,6 +90,54 @@ def visible_outcomes(outcomes, is_staff: bool):
         else {**outcome, **{field: None for field in _OUTCOME_FREE_TEXT}}
         for outcome in outcomes
     ]
+
+
+def outcome_passed(outcome: dict) -> bool:
+    """Whether one test passed: it ran to the end (`success`) and scored above
+    zero. `success` alone is "ran and was scored", so a wrong answer is a
+    `success` with score 0, and a missing score is a failure.
+
+    The Python twin of `_test_passed` in `cocco/repository/rules.py`; presentation
+    only, never stored."""
+    return outcome["outcome"] == OutcomeEnum.success.value and (
+        outcome["score"] or 0
+    ) > 0
+
+
+# The verdicts a summary counts besides pass and "ran, scored zero", in the
+# order a page lists them.
+_FAILURE_VERDICTS = (
+    OutcomeEnum.timeout,
+    OutcomeEnum.out_of_memory,
+    OutcomeEnum.runtime_error,
+    OutcomeEnum.evaluator_error,
+    OutcomeEnum.judge_internal_error,
+    OutcomeEnum.compile_failure,
+)
+
+
+def summarize_outcomes(outcomes) -> dict:
+    """Counts for the tiles above the results table: `n_tests`, `n_passed`,
+    `n_zero` (ran, scored zero or less) and `verdicts`, the `(name, count)` of
+    every other verdict that occurs, in `_FAILURE_VERDICTS` order."""
+    n_passed = sum(1 for outcome in outcomes if outcome_passed(outcome))
+    n_zero = sum(
+        1
+        for outcome in outcomes
+        if outcome["outcome"] == OutcomeEnum.success.value
+        and not outcome_passed(outcome)
+    )
+    verdicts = []
+    for verdict in _FAILURE_VERDICTS:
+        count = sum(1 for outcome in outcomes if outcome["outcome"] == verdict.value)
+        if count:
+            verdicts.append((verdict.value, count))
+    return {
+        "n_tests": len(outcomes),
+        "n_passed": n_passed,
+        "n_zero": n_zero,
+        "verdicts": verdicts,
+    }
 
 
 @router.get("/courses/{course_id}/{challenge_id}")
@@ -402,13 +451,15 @@ async def get_submission(
         )
         back_label = f"← Back to {submission['author_nickname']}'s attempts"
 
+    outcomes = visible_outcomes(submission["outcomes"], is_staff)
     return templates.TemplateResponse(
         request=request,
         name="submission.jinja",
         context={
             "user": user,
             "submission": submission,
-            "outcomes": visible_outcomes(submission["outcomes"], is_staff),
+            "outcomes": outcomes,
+            "summary": summarize_outcomes(outcomes),
             "is_staff": is_staff,
             "viewer_is_author": viewer_is_author,
             "can_delete": can_delete,
@@ -473,12 +524,14 @@ async def get_fragment_submission_results(
     if submission is None:
         raise HTTPException(status_code=404)
     is_staff = await authorize_submission(db, user, submission)
+    outcomes = visible_outcomes(submission["outcomes"], is_staff)
     return templates.TemplateResponse(
         request=request,
         name="f-submission-results.jinja",
         context={
             "submission": submission,
-            "outcomes": visible_outcomes(submission["outcomes"], is_staff),
+            "outcomes": outcomes,
+            "summary": summarize_outcomes(outcomes),
             "is_staff": is_staff,
         },
     )
