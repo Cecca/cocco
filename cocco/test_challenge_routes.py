@@ -816,8 +816,10 @@ async def _graded(app_engine, challenge_id, user_id, scores):
     )
 
 
-async def _graded_with(app_engine, challenge_id, user_id, rows):
-    """A finished submission whose tests are `rows`: `(outcome, score, message)`."""
+async def _graded_with(app_engine, challenge_id, user_id, rows, status="done"):
+    """A submission whose tests are `rows`: `(outcome, score, message)`.
+
+    Finished unless `status` says otherwise."""
     from cocco.model import (
         OutcomeEnum, Submission, SubmissionStatus, TestCase, TestOutcome,
     )
@@ -828,7 +830,7 @@ async def _graded_with(app_engine, challenge_id, user_id, rows):
                 insert(Submission)
                 .values(
                     user_id=user_id, challenge_id=challenge_id,
-                    status=SubmissionStatus.done, language="python",
+                    status=SubmissionStatus(status), language="python",
                     filename="a.py", source="print(1)",
                 )
                 .returning(Submission.c.id)
@@ -878,6 +880,76 @@ async def test_a_run_that_scored_zero_does_not_look_like_a_pass(
     assert "text-success" in passing and "text-error" not in passing
     assert 'text-sm text-error"' in timeout and "✗ timeout" in timeout
     assert page.count('class="bg-error/5"') == 2
+
+
+def _tiles(fragment):
+    """The summary tiles' markup (up to the paragraph that follows them), or ""
+    when there are none."""
+    found = re.search(r'aria-label="Summary".*?<p ', fragment, re.S)
+    return found.group(0) if found else ""
+
+
+async def _tiles_for(client, app_engine, world, rows, status="done"):
+    challenge_id = await _add_challenge(app_engine, world["course"], PUBLISHED)
+    submission_id = await _graded_with(
+        app_engine, challenge_id, world["bob"], rows, status
+    )
+    sign_in_as(client, STUDENT)
+    return _tiles(client.get(f"/f/submission/{submission_id}").text)
+
+
+async def test_the_summary_tiles_count_passes_zeros_and_verdicts(
+    client, world, app_engine
+):
+    tiles = await _tiles_for(
+        client, app_engine, world,
+        [("success", 0, None), ("success", 1, None), ("timeout", 0, None)],
+    )
+    assert "1 / 3" in tiles and "passed" in tiles
+    assert re.search(r">1</div>\s*<div[^>]*>scored zero<", tiles)
+    assert re.search(r">1</div>\s*<div[^>]*>timeout<", tiles)
+    assert "out of memory" not in tiles
+
+
+async def test_the_passed_tile_is_green_when_all_pass(client, world, app_engine):
+    tiles = await _tiles_for(
+        client, app_engine, world, [("success", 1, None), ("success", 2, None)]
+    )
+    assert re.search(r'text-success">2 / 2<', tiles)
+    assert "scored zero" not in tiles
+
+
+async def test_the_passed_tile_is_red_when_none_pass(client, world, app_engine):
+    tiles = await _tiles_for(
+        client, app_engine, world, [("success", 0, None), ("runtime_error", 0, None)]
+    )
+    assert re.search(r'text-error">0 / 2<', tiles)
+    assert "runtime error" in tiles
+
+
+async def test_a_partial_pass_is_neutral(client, world, app_engine):
+    tiles = await _tiles_for(
+        client, app_engine, world, [("success", 1, None), ("timeout", 0, None)]
+    )
+    assert re.search(r'font-bold">1 / 2<', tiles)
+
+
+async def test_a_compile_failure_has_no_tiles(client, world, app_engine):
+    tiles = await _tiles_for(
+        client, app_engine, world,
+        [("compile_failure", 0, "oops"), ("compile_failure", 0, "oops")],
+    )
+    assert tiles == ""
+
+
+@pytest.mark.parametrize("status", ["queued", "running"])
+async def test_an_unfinished_submission_has_no_tiles(
+    client, world, app_engine, status
+):
+    tiles = await _tiles_for(
+        client, app_engine, world, [("success", 1, None)], status=status
+    )
+    assert tiles == ""
 
 
 async def test_a_student_does_not_see_the_message_of_a_failing_hidden_test(

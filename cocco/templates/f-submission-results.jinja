@@ -5,8 +5,8 @@
    Context: `submission` (status and aggregates), `outcomes` - already put
    through `visible_outcomes`, so a redacted field is simply absent here -
    `rows` (`(outcome, passed)` pairs over the same outcomes, from
-   `results_context`, so the pass rule stays in Python), `summary` (counts,
-   unused here yet) and `is_staff`. #}
+   `results_context`, so the pass rule stays in Python), `summary` (counts
+   for the tiles) and `is_staff`. #}
 
 {# The judge records a compile failure once per test case, all carrying the same
    compiler output, so the first one is the whole story. Compiler output does
@@ -39,6 +39,35 @@
       </span>
       {% endif %}
     </div>
+    {# The tiles are a glance at the table below, so they wait for the verdict:
+       a half-judged submission would show a count that is still moving. A
+       compile failure has its own block above. #}
+    {% if submission.status == "done" and outcomes and not compile_failures %}
+    <div class="flex flex-wrap gap-3" role="group" aria-label="Summary">
+      <div class="rounded-xl border border-base-300 px-4 py-2.5">
+        {% if summary.n_passed == summary.n_tests %}
+        <div class="font-mono text-xl font-bold text-success">{{ summary.n_passed }} / {{ summary.n_tests }}</div>
+        {% elif summary.n_passed == 0 %}
+        <div class="font-mono text-xl font-bold text-error">{{ summary.n_passed }} / {{ summary.n_tests }}</div>
+        {% else %}
+        <div class="font-mono text-xl font-bold">{{ summary.n_passed }} / {{ summary.n_tests }}</div>
+        {% endif %}
+        <div class="text-xs uppercase tracking-wider text-base-content/45">passed</div>
+      </div>
+      {% if summary.n_zero %}
+      <div class="rounded-xl border border-base-300 px-4 py-2.5">
+        <div class="font-mono text-xl font-bold text-error">{{ summary.n_zero }}</div>
+        <div class="text-xs uppercase tracking-wider text-base-content/45">scored zero</div>
+      </div>
+      {% endif %}
+      {% for name, count in summary.verdicts %}
+      <div class="rounded-xl border border-base-300 px-4 py-2.5">
+        <div class="font-mono text-xl font-bold text-error">{{ count }}</div>
+        <div class="text-xs uppercase tracking-wider text-base-content/45">{{ name | replace("_", " ") }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
     <p class="text-[13px] text-base-content/55">
       {% if is_staff %}
       Every test case this submission was graded on, with the judge's output.
